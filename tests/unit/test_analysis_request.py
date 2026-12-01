@@ -177,3 +177,72 @@ def test_empty_scenario_and_test_lists_are_structurally_valid() -> None:
     validation = validate_analysis_request(_request(scenarios=(), test_cases=()))
 
     assert validation.is_valid
+
+
+def test_execution_observation_revision_mismatch_is_a_diagnostic() -> None:
+    request = _request(
+        observations=(
+            ExecutionObservation(
+                observation_id="O1",
+                test_id="T1",
+                test_revision="r2",
+                revision="r1",
+                content='{"outcome": "passed"}',
+            ),
+        )
+    )
+
+    validation = validate_analysis_request(request)
+
+    assert validation.is_valid
+    assert [diagnostic.code for diagnostic in validation.diagnostics] == [
+        "execution_observation_test_revision_mismatch"
+    ]
+
+
+def test_non_text_scenario_content_is_a_contract_failure() -> None:
+    request = _request(
+        scenarios=(
+            _artifact(ArtifactKind.SCENARIO, "S1", content=None),  # type: ignore[arg-type]
+        )
+    )
+
+    validation = validate_analysis_request(request)
+
+    assert not validation.is_valid
+    assert any("scenarios[0].content must be text" in error for error in validation.errors)
+
+
+def test_non_text_observation_fields_are_contract_failures() -> None:
+    request = _request(
+        observations=(
+            ExecutionObservation(
+                observation_id="O1",
+                test_id="T1",
+                test_revision="r1",
+                revision="r1",
+                content=None,  # type: ignore[arg-type]
+            ),
+        )
+    )
+
+    validation = validate_analysis_request(request)
+
+    assert not validation.is_valid
+    assert any("must all be text" in error for error in validation.errors)
+
+
+def test_whitespace_only_identities_and_revisions_are_rejected() -> None:
+    request = _request(
+        scope=AnalysisScope("  ", TargetProcessRef(" ", "\t")),
+        bpmn=_artifact(ArtifactKind.BPMN, "  ", " ", content="<bpmn/>"),
+    )
+
+    validation = validate_analysis_request(request)
+
+    assert not validation.is_valid
+    assert any("scope.scope_id" in error for error in validation.errors)
+    assert any("target_process.process_id" in error for error in validation.errors)
+    assert any("target_process.revision" in error for error in validation.errors)
+    assert any("bpmn.artifact_id" in error for error in validation.errors)
+    assert any("bpmn.revision" in error for error in validation.errors)

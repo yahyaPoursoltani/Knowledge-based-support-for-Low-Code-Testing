@@ -102,9 +102,9 @@ Distribution name `knowledge-validation-service`; import package `validation_ser
 
 **Note:** the earlier draft included a top-level `persistence/` directory. Q7 supersedes it: outbound persistence ports live in `application/ports/`, and Neo4j adapters live in `infrastructure/neo4j/`.
 
-The approved graph-oriented slice adds graph construction/integration/query capabilities. Step 1 currently implements the domain artifact/graph/analysis records plus the application request/validation/state-key layer; parser extraction, fixture integration, Neo4j graph/query adapters, orchestration, CLI, and REST remain steps 2–7 and are not implemented. See `docs/vertical-slice-v0.md`.
+The approved graph-oriented slice adds graph construction/integration/query capabilities. Steps 1–2 implement the domain artifact/graph/analysis records, application request/validation/state-key layer, and deterministic extraction into Model/Scenario/Test source graphs. Fixture integration, UKG construction, Neo4j graph/query adapters, orchestration, CLI, and REST remain Steps 3–7 and are not implemented. See `docs/vertical-slice-v0.md` and `docs/source-kg-extraction-v0.md`.
 
-The tree above is indicative of the Step 1 skeleton. Most packages currently contain only `__init__.py`; `docs/vertical-slice-v0.md` is authoritative for the approved new file inventory.
+The tree above is indicative of the original skeleton. Steps 1–2 now implement the domain/application records and infrastructure parsers; most other packages still contain placeholders. `docs/vertical-slice-v0.md` and `docs/source-kg-extraction-v0.md` are authoritative for the implemented inventory.
 
 ## Module responsibilities and dependency rules
 

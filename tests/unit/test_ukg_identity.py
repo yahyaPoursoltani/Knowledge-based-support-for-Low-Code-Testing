@@ -179,6 +179,26 @@ def test_changed_observation_content_affects_state_key() -> None:
     )
 
 
+def test_duplicate_observation_identity_is_order_independent() -> None:
+    first = ExecutionObservation("O1", "T1", "r1", "r1", '{"value": 1}')
+    second = ExecutionObservation("O1", "T1", "r1", "r1", '{"value": 2}')
+
+    forward = _request(observations=(first, second))
+    reverse = _request(observations=(second, first))
+
+    assert compute_ukg_state_key(forward, "construction-v1") == compute_ukg_state_key(
+        reverse, "construction-v1"
+    )
+
+
+def test_empty_text_scenario_content_is_usable_for_state_identity() -> None:
+    request = _request(scenario_content="")
+
+    key = compute_ukg_state_key(request, "construction-v1")
+
+    assert len(key) == 64
+
+
 def test_changed_bpmn_content_changes_key_despite_same_revision() -> None:
     first = _request(bpmn_content="<bpmn/>")
     second = _request(bpmn_content="<bpmn><!--changed--></bpmn>")

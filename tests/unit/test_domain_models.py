@@ -59,8 +59,9 @@ def _graphs() -> tuple[
         process_model_id="process-model-1",
         name="Loan application",
         external_process_id="process-1",
+        external_process_revision="r1",
         bpmn_artifact_id="bpmn-1",
-        revision="r1",
+        bpmn_artifact_revision="r1",
         bpmn_internal_process_id="xml-process-1",
         elements=(task, approved),
         flows=(ModelFlow("flow-1", "task-1", "end-1", None, bpmn_provenance),),
@@ -88,7 +89,16 @@ def _graphs() -> tuple[
     )
 
     assertion = Assertion("A1", "outcome is approved", test_provenance)
-    execution = graph_records.TestExecution("E1", "T1", "r1", "passed", test_provenance)
+    execution = graph_records.TestExecution(
+        "E1",
+        "T1",
+        "r1",
+        "r1",
+        "passed",
+        '{"outcome": "passed"}',
+        test_provenance,
+        "E1",
+    )
     test_case = graph_records.TestCase(
         test_id="T1",
         revision="r1",

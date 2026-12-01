@@ -3,7 +3,7 @@
 Validation here is intentionally parse-free. It checks the request envelope,
 required external identities/revisions, artifact kinds, duplicates, and raw
 content presence. It does not parse BPMN/Gherkin/Test content; those checks and
-their artifact-level diagnostics belong to a later ingestion step.
+their artifact-level diagnostics belong to ingestion.
 """
 
 from __future__ import annotations
@@ -11,28 +11,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from validation_service.application.errors import InvalidAnalysisRequest
-from validation_service.domain.artifacts import AnalysisScope, ArtifactKind, Diagnostic
-
-
-@dataclass(frozen=True, slots=True)
-class RawArtifact:
-    """A supplied artifact in its native raw form, not a graph representation."""
-
-    kind: ArtifactKind
-    artifact_id: str
-    revision: str
-    content: str
-
-
-@dataclass(frozen=True, slots=True)
-class ExecutionObservation:
-    """Optional externally supplied execution information for a test case."""
-
-    observation_id: str
-    test_id: str
-    test_revision: str
-    revision: str
-    content: str
+from validation_service.domain.artifacts import (
+    AnalysisScope,
+    ArtifactKind,
+    Diagnostic,
+    ExecutionObservation,
+    RawArtifact,
+    TargetProcessRef,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,8 +59,14 @@ class RequestValidation:
             raise InvalidAnalysisRequest(self.errors)
 
 
-def _is_text(value: object) -> bool:
-    return isinstance(value, str) and bool(value)
+def _is_identifier(value: object) -> bool:
+    """Identities and revisions must be non-empty after whitespace removal."""
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _is_content(value: object) -> bool:
+    """Content must be text; empty text is handled by the caller."""
+    return isinstance(value, str)
 
 
 def _validate_artifact(
@@ -98,12 +90,14 @@ def _validate_artifact(
     elif kind is not expected_kind:
         errors.append(f"{label}.kind must be {expected_kind.value}")
 
-    if not _is_text(artifact.artifact_id):
-        errors.append(f"{label}.artifact_id is required")
-    if not _is_text(artifact.revision):
-        errors.append(f"{label}.revision is required")
+    if not _is_identifier(artifact.artifact_id):
+        errors.append(f"{label}.artifact_id must be a non-empty identifier")
+    if not _is_identifier(artifact.revision):
+        errors.append(f"{label}.revision must be a non-empty revision")
 
-    if not _is_text(artifact.content):
+    if not _is_content(artifact.content):
+        errors.append(f"{label}.content must be text")
+    elif not artifact.content:
         if require_content:
             errors.append(f"{label}.content is required")
         else:
@@ -117,7 +111,7 @@ def _validate_artifact(
                 )
             )
 
-    if kind_valid and kind is expected_kind and _is_text(artifact.artifact_id):
+    if kind_valid and kind is expected_kind and _is_identifier(artifact.artifact_id):
         identity = (kind, artifact.artifact_id)
         if identity in seen:
             errors.append(
@@ -135,19 +129,23 @@ def validate_analysis_request(request: AnalysisRequest) -> RequestValidation:
     seen: dict[tuple[ArtifactKind, str], str] = {}
 
     scope = request.scope
-    if scope is None:
-        errors.append("scope is required")
+    if not isinstance(scope, AnalysisScope):
+        errors.append("scope must be an AnalysisScope")
     else:
-        if not _is_text(scope.scope_id):
-            errors.append("scope.scope_id is required")
+        if not _is_identifier(scope.scope_id):
+            errors.append("scope.scope_id must be a non-empty identifier")
         target = scope.target_process
-        if target is None:
-            errors.append("scope.target_process is required")
+        if not isinstance(target, TargetProcessRef):
+            errors.append("scope.target_process must be a TargetProcessRef")
         else:
-            if not _is_text(target.process_id):
-                errors.append("scope.target_process.process_id is required")
-            if not _is_text(target.revision):
-                errors.append("scope.target_process.revision is required")
+            if not _is_identifier(target.process_id):
+                errors.append(
+                    "scope.target_process.process_id must be a non-empty identifier"
+                )
+            if not _is_identifier(target.revision):
+                errors.append(
+                    "scope.target_process.revision must be a non-empty revision"
+                )
 
     _validate_artifact(
         request.bpmn,
@@ -159,94 +157,137 @@ def validate_analysis_request(request: AnalysisRequest) -> RequestValidation:
         seen=seen,
     )
 
-    for index, scenario in enumerate(request.scenarios):
-        _validate_artifact(
-            scenario,
-            expected_kind=ArtifactKind.SCENARIO,
-            label=f"scenarios[{index}]",
-            require_content=False,
-            errors=errors,
-            diagnostics=diagnostics,
-            seen=seen,
-        )
+    scenarios = request.scenarios
+    if not isinstance(scenarios, (tuple, list)):
+        errors.append("scenarios must be a collection")
+    else:
+        for index, scenario in enumerate(scenarios):
+            _validate_artifact(
+                scenario,
+                expected_kind=ArtifactKind.SCENARIO,
+                label=f"scenarios[{index}]",
+                require_content=False,
+                errors=errors,
+                diagnostics=diagnostics,
+                seen=seen,
+            )
 
-    for index, test_case in enumerate(request.test_cases):
-        _validate_artifact(
-            test_case,
-            expected_kind=ArtifactKind.TEST_CASE,
-            label=f"test_cases[{index}]",
-            require_content=False,
-            errors=errors,
-            diagnostics=diagnostics,
-            seen=seen,
-        )
+    test_cases = request.test_cases
+    if not isinstance(test_cases, (tuple, list)):
+        errors.append("test_cases must be a collection")
+    else:
+        for index, test_case in enumerate(test_cases):
+            _validate_artifact(
+                test_case,
+                expected_kind=ArtifactKind.TEST_CASE,
+                label=f"test_cases[{index}]",
+                require_content=False,
+                errors=errors,
+                diagnostics=diagnostics,
+                seen=seen,
+            )
 
-    test_ids = {
-        test.artifact_id
-        for test in request.test_cases
-        if isinstance(test, RawArtifact)
-        and isinstance(test.kind, ArtifactKind)
-        and test.kind is ArtifactKind.TEST_CASE
-        and _is_text(test.artifact_id)
-    }
-    observation_ids: set[str] = set()
-    for index, observation in enumerate(request.execution_observations):
-        label = f"execution_observations[{index}]"
-        if not isinstance(observation, ExecutionObservation):
-            diagnostics.append(
-                Diagnostic(
-                    code="invalid_execution_observation",
-                    message=f"{label} is not a valid execution observation",
+    test_revisions: dict[str, set[str]] = {}
+    for test_case in test_cases if isinstance(test_cases, (tuple, list)) else ():
+        if (
+            isinstance(test_case, RawArtifact)
+            and isinstance(test_case.kind, ArtifactKind)
+            and test_case.kind is ArtifactKind.TEST_CASE
+            and _is_identifier(test_case.artifact_id)
+            and _is_identifier(test_case.revision)
+        ):
+            test_revisions.setdefault(test_case.artifact_id, set()).add(
+                test_case.revision
+            )
+
+    observations = request.execution_observations
+    if not isinstance(observations, (tuple, list)):
+        errors.append("execution_observations must be a collection")
+    else:
+        observation_ids: set[str] = set()
+        for index, observation in enumerate(observations):
+            label = f"execution_observations[{index}]"
+            if not isinstance(observation, ExecutionObservation):
+                errors.append(f"{label} must be an ExecutionObservation")
+                continue
+
+            fields = (
+                observation.observation_id,
+                observation.test_id,
+                observation.test_revision,
+                observation.revision,
+                observation.content,
+            )
+            if not all(_is_content(value) for value in fields):
+                errors.append(f"{label} fields must all be text")
+                continue
+
+            missing = [
+                field
+                for field, value in (
+                    ("observation_id", observation.observation_id),
+                    ("test_id", observation.test_id),
+                    ("test_revision", observation.test_revision),
+                    ("revision", observation.revision),
+                    ("content", observation.content),
                 )
-            )
-            continue
-        missing = [
-            field
-            for field, value in (
-                ("observation_id", observation.observation_id),
-                ("test_id", observation.test_id),
-                ("test_revision", observation.test_revision),
-                ("revision", observation.revision),
-                ("content", observation.content),
-            )
-            if not _is_text(value)
-        ]
-        if missing:
-            diagnostics.append(
-                Diagnostic(
-                    code="incomplete_execution_observation",
-                    message=f"{label} is missing: {', '.join(missing)}",
-                    artifact_kind=ArtifactKind.EXECUTION_OBSERVATION,
-                    artifact_id=observation.observation_id or None,
-                    revision=observation.revision or None,
+                if not _is_identifier(value)
+            ]
+            if missing:
+                diagnostics.append(
+                    Diagnostic(
+                        code="incomplete_execution_observation",
+                        message=f"{label} is missing: {', '.join(missing)}",
+                        artifact_kind=ArtifactKind.EXECUTION_OBSERVATION,
+                        artifact_id=observation.observation_id or None,
+                        revision=observation.revision or None,
+                    )
                 )
-            )
-            continue
-        if observation.observation_id in observation_ids:
-            diagnostics.append(
-                Diagnostic(
-                    code="duplicate_execution_observation",
-                    message=f"duplicate execution observation {observation.observation_id}",
-                    artifact_kind=ArtifactKind.EXECUTION_OBSERVATION,
-                    artifact_id=observation.observation_id,
-                    revision=observation.revision,
+                continue
+
+            if observation.observation_id in observation_ids:
+                diagnostics.append(
+                    Diagnostic(
+                        code="duplicate_execution_observation",
+                        message=(
+                            f"duplicate execution observation "
+                            f"{observation.observation_id}"
+                        ),
+                        artifact_kind=ArtifactKind.EXECUTION_OBSERVATION,
+                        artifact_id=observation.observation_id,
+                        revision=observation.revision,
+                    )
                 )
-            )
-            continue
-        observation_ids.add(observation.observation_id)
-        if observation.test_id not in test_ids:
-            diagnostics.append(
-                Diagnostic(
-                    code="unknown_test_for_observation",
-                    message=(
-                        f"{label} references test {observation.test_id!r}, "
-                        "which is not declared in this request"
-                    ),
-                    artifact_kind=ArtifactKind.EXECUTION_OBSERVATION,
-                    artifact_id=observation.observation_id,
-                    revision=observation.revision,
+                continue
+            observation_ids.add(observation.observation_id)
+
+            if observation.test_id not in test_revisions:
+                diagnostics.append(
+                    Diagnostic(
+                        code="unknown_test_for_observation",
+                        message=(
+                            f"{label} references test {observation.test_id!r}, "
+                            "which is not declared in this request"
+                        ),
+                        artifact_kind=ArtifactKind.EXECUTION_OBSERVATION,
+                        artifact_id=observation.observation_id,
+                        revision=observation.revision,
+                    )
                 )
-            )
+            elif observation.test_revision not in test_revisions[observation.test_id]:
+                diagnostics.append(
+                    Diagnostic(
+                        code="execution_observation_test_revision_mismatch",
+                        message=(
+                            f"{label} references test {observation.test_id!r} "
+                            f"revision {observation.test_revision!r}, which is not "
+                            "a supplied revision of that test"
+                        ),
+                        artifact_kind=ArtifactKind.EXECUTION_OBSERVATION,
+                        artifact_id=observation.observation_id,
+                        revision=observation.revision,
+                    )
+                )
 
     return RequestValidation(errors=tuple(errors), diagnostics=tuple(diagnostics))
 

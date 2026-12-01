@@ -18,17 +18,11 @@ from __future__ import annotations
 import hashlib
 import json
 
-from validation_service.application.request import AnalysisRequest, RawArtifact
-from validation_service.domain.artifacts import ArtifactKind
+from validation_service.application.request import AnalysisRequest
+from validation_service.domain.artifacts import ArtifactKind, RawArtifact
+from validation_service.domain.hashing import sha256_content_hash
 
 UKG_STATE_KEY_SCHEMA = "ukg-state-key-v1"
-
-
-def sha256_content_hash(content: str) -> str:
-    """Return the SHA-256 hex digest of exact UTF-8 artifact content."""
-    if not isinstance(content, str):
-        raise TypeError("artifact content must be a string")
-    return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
 
 def _artifact_entry(artifact: RawArtifact) -> dict[str, str]:
@@ -76,6 +70,7 @@ def compute_ukg_state_key(request: AnalysisRequest, construction_version: str) -
             item["test_id"],
             item["test_revision"],
             item["revision"],
+            item["content_hash"],
         )
     )
 

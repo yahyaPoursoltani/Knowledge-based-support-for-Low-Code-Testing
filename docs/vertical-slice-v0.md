@@ -1,6 +1,6 @@
 # Vertical Slice V0 — Graph-Oriented Plan
 
-- **Status:** Approved implementation plan. Step 1 (domain records, request contract, validation, UKG state identity) is implemented; Steps 2–7 are not implemented.
+- **Status:** Approved implementation plan. Steps 1–2 are implemented (domain/request/UKG state identity; deterministic source-graph extraction). Steps 3–7 are not implemented.
 - **Date:** 2026-12-01
 - **Authority:** ADR-0021, ADR-0022, ADR-0005, ADR-0009, ADR-0017, ADR-0019, ADR-0012, ADR-0014
 - **Scope:** First executable graph-oriented vertical slice only. No final ontology, validation algorithm, or established validation relationship.
@@ -22,10 +22,10 @@ The UKG is explicit, integrated, versioned graph state. It is not a snapshot col
 
 ## Planned implementation scope
 
-Step 1 currently implements only domain records, the Analysis Request contract, parse-free request validation, and UKG content/state identity. Step 1 does **not** implement graph extraction, source-graph construction, fixture integration, graph query execution, Neo4j persistence, orchestration, CLI, or REST. The items below describe the complete planned slice (Steps 2–7).
+Steps 1–2 implement domain records, the Analysis Request contract, parse-free request validation, UKG content/state identity, and deterministic extraction into three source graph representations. They do **not** implement fixture integration, UKG construction, Cypher execution, Neo4j graph persistence, orchestration, CLI, or REST. The items below describe the complete planned slice; Steps 3–7 remain unimplemented.
 
-1. One self-contained Analysis Request: BPMN XML, per-scenario Gherkin snippets, Test JSON, optional execution observations, external identities/revisions, content hashes.
-2. Minimal deterministic extraction into three source graph representations with provenance.
+1. One self-contained Analysis Request: BPMN XML, per-scenario Gherkin snippets, Test JSON, optional execution observations, external identities/revisions, content hashes. **Implemented (Step 1).**
+2. Minimal deterministic extraction into three source graph representations with provenance. **Implemented (Step 2; see `docs/source-kg-extraction-v0.md`).**
 3. Explicit service-side fixture integration into a UKG version with `basis = explicit_fixture`.
 4. Atomic persistence/retrieval of the UKG graph in the existing Neo4j.
 5. One predefined, parameterized, read-only Cypher query across Scenario → Model → Test/Assertion.
@@ -212,8 +212,8 @@ Dependency direction remains `domain <- application/ingestion <- analysis/infras
 
 ## Incremental implementation steps
 
-1. Domain graph/artifact/analysis records; request validation; state key including content hash + construction version. Unit tests only. **Step 1: implemented; no extraction/integration/query.**
-2. Deterministic parsers → three source graphs + artifact processing records/diagnostics. Unit tests.
+1. Domain graph/artifact/analysis records; request validation; state key including content hash + construction version. Unit tests only. **Step 1: implemented.**
+2. Deterministic parsers → three source graphs + artifact processing records/diagnostics. Unit tests. **Step 2: implemented; no integration/UKG/query.**
 3. Fixture integration → UKG graph; fake query/stages; orchestrator, evidence candidates, stage order, no scientific claims. Unit tests.
 4. Neo4j graph/query/run-result adapters with transactions/constraints/version isolation. Integration tests.
 5. Bootstrap, CLI, sample positive/negative requests.

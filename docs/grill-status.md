@@ -1,7 +1,7 @@
 # Grill Checkpoint — Scope & System Boundary
 
 - **Updated:** 2026-12-01
-- **Status:** concluded — Scope & System Boundary (Q1–Q11 answered); Step 0 documentation and Step 1 domain/request/state-key implementation are complete. No graph extraction, integration, query, orchestration, CLI, or REST code exists.
+- **Status:** concluded — Scope & System Boundary (Q1–Q11 answered); Steps 0–2 (graph documentation, domain/request/state contracts, deterministic source-graph extraction) are complete. Fixture integration, UKG construction/querying, orchestration, CLI, and REST remain unimplemented.
 - **Purpose:** durable state so a later session can resume without rereading the conversation. Sources of truth remain `README.md`, `CONTEXT.md`, `docs/vertical-slice-v0.md`, and `docs/adr/`.
 
 ## Confirmed decisions
@@ -48,9 +48,10 @@ Analysis Scope, Owning Process, Analysis Request, Analysis Result, Artifact Iden
 
 ## Working notes
 
-- HEAD `9152138` (`init in github.`) includes the documentation baseline, Step 1 skeleton, and connectivity tests. Step 0 graph-slice documentation changes are uncommitted.
+- Baseline commit `f2e8933` contains Step 1. Step 2 implementation and documentation changes are uncommitted.
 - Domain Concepts & Ubiquitous Language Grill is closed; see `docs/domain-concepts-summary.md` and ADR-0012–0015.
 - Prototype Architectural Baseline Grill is closed; see `docs/prototype-architecture-baseline.md` and ADR-0016–0020.
 - Graph-oriented vertical-slice Step 0 is complete; see `docs/vertical-slice-v0.md` and ADR-0021–0022.
-- Step 1 is complete: domain artifact/graph/analysis records; parse-free Analysis Request validation; deterministic content hashing and UKG state identity. Graph extraction, fixture integration, Neo4j graph/query persistence, orchestration, CLI, and REST remain unimplemented.
+- Step 1 is complete: domain artifact/graph/analysis records; parse-free Analysis Request validation; deterministic content hashing and UKG state identity.
+- Step 2 is complete: deterministic BPMN/Gherkin/Test extraction into three source graphs, execution-observation association, artifact processing records/diagnostics; see `docs/source-kg-extraction-v0.md`. Fixture integration, Neo4j graph/query persistence, orchestration, CLI, and REST remain unimplemented.
 - `Dataset/` and research-library binaries are git-ignored; `resource-structure.txt` is now tracked (stale UTF-16 inventory).

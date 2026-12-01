@@ -37,6 +37,7 @@ class ModelElement:
     element_type: str
     name: str
     provenance: Provenance
+    source_local_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,6 +49,7 @@ class ModelFlow:
     target_element_id: str
     condition: str | None
     provenance: Provenance
+    source_local_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,8 +59,9 @@ class ProcessModel:
     process_model_id: str
     name: str
     external_process_id: str
+    external_process_revision: str
     bpmn_artifact_id: str
-    revision: str
+    bpmn_artifact_revision: str
     bpmn_internal_process_id: str | None
     elements: tuple[ModelElement, ...]
     flows: tuple[ModelFlow, ...]
@@ -109,6 +112,7 @@ class TestStep:
     position: int
     action: str
     provenance: Provenance
+    source_local_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,17 +122,25 @@ class Assertion:
     assertion_id: str
     expression: str
     provenance: Provenance
+    source_local_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class TestExecution:
-    """An optional supplied execution observation for a test case."""
+    """An optional supplied execution observation for a test case.
+
+    The observation's own revision and the referenced Test Case revision remain
+    distinct.
+    """
 
     execution_id: str
     test_id: str
-    revision: str
+    test_revision: str
+    observation_revision: str
     outcome: str | None
+    content: str
     provenance: Provenance
+    source_local_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -142,6 +154,8 @@ class TestCase:
     assertions: tuple[Assertion, ...]
     executions: tuple[TestExecution, ...]
     provenance: Provenance
+    inputs: tuple[str, ...] = ()
+    preconditions: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

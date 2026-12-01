@@ -30,6 +30,27 @@ class ArtifactProcessingStatus(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class RawArtifact:
+    """A supplied artifact in native raw form, before any graph extraction."""
+
+    kind: ArtifactKind
+    artifact_id: str
+    revision: str
+    content: str
+
+
+@dataclass(frozen=True, slots=True)
+class ExecutionObservation:
+    """Optional externally supplied execution information for a test case."""
+
+    observation_id: str
+    test_id: str
+    test_revision: str
+    revision: str
+    content: str
+
+
+@dataclass(frozen=True, slots=True)
 class TargetProcessRef:
     """The declared external target process and its authoritative revision."""
 

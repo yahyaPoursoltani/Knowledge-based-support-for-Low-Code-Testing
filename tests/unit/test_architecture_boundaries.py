@@ -27,6 +27,17 @@ APPLICATION_FORBIDDEN = (
     "validation_service.cli",
     "validation_service.infrastructure",
 )
+INGESTION_FORBIDDEN = (
+    "neo4j",
+    "fastapi",
+    "pydantic",
+    "validation_service.analysis",
+    "validation_service.api",
+    "validation_service.application",
+    "validation_service.bootstrap",
+    "validation_service.cli",
+    "validation_service.infrastructure",
+)
 
 
 def _imports(path: Path) -> list[tuple[int, str]]:
@@ -59,3 +70,7 @@ def test_domain_does_not_import_outer_layers_or_frameworks() -> None:
 
 def test_application_does_not_import_infrastructure_or_web_frameworks() -> None:
     _assert_no_forbidden_imports("application", APPLICATION_FORBIDDEN)
+
+
+def test_ingestion_does_not_import_outer_layers_or_frameworks() -> None:
+    _assert_no_forbidden_imports("ingestion", INGESTION_FORBIDDEN)
