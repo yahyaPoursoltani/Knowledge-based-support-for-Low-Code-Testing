@@ -1,8 +1,8 @@
 # Grill Checkpoint — Scope & System Boundary
 
-- **Updated:** 2026-10-26
-- **Status:** concluded — Scope & System Boundary (Q1–Q11 answered; no pending question)
-- **Purpose:** durable state so a later session can resume without rereading the conversation. Sources of truth remain `README.md`, `CONTEXT.md`, and `docs/adr/`.
+- **Updated:** 2026-12-01
+- **Status:** concluded — Scope & System Boundary (Q1–Q11 answered); Step 0 documentation for the graph-oriented vertical slice is complete. No graph/query/vertical-slice code is implemented.
+- **Purpose:** durable state so a later session can resume without rereading the conversation. Sources of truth remain `README.md`, `CONTEXT.md`, `docs/vertical-slice-v0.md`, and `docs/adr/`.
 
 ## Confirmed decisions
 
@@ -20,29 +20,36 @@
 | Identifier ownership: subsystem owns scope/artifact ids; service mints UKG version + run id; request id is not a run id | ADR-0009 |
 | Repeated/concurrent runs allowed; each request is its own run; no dedupe/serialization/ordering/idempotency promises; deterministic analytical output not guaranteed | ADR-0010 |
 | Completed results are immutable, run-addressable research state; failed runs keep metadata only; results are not external links | ADR-0011 |
+| UKG is an explicit integrated graph of three source KGs; Cypher findings are not evidence; version-isolated queries | ADR-0021 |
+| UKG identity includes artifact content hashes + construction version; analysis method version is separate | ADR-0022 |
 
 ## Terms established
 
-Analysis Scope, Owning Process, Analysis Request, Analysis Result, Artifact Identity, Artifact Version, UKG Version, Analysis Run, Analysis Core, Evaluation Harness, End User, Researcher, Evaluation Ground Truth, Input Failure, Completed Analysis, Execution Failure, Request-Level Fatal Failure, Input Diagnostic, Structural Traceability, Analysis Reproducibility, External Scenario–Test Link, Request/Correlation Identifier, provisional gap-situation names.
+Analysis Scope, Owning Process, Analysis Request, Analysis Result, Artifact Identity, Artifact Version, Artifact Content State, Artifact Processing Status, UKG Version, UKG Construction Version, Analysis Method Version, Analysis Run, Analysis Core, Evaluation Harness, End User, Researcher, Evaluation Ground Truth, Input Failure, Completed Analysis, Execution Failure, Request-Level Fatal Failure, Input Diagnostic, Structural Traceability, Analysis Reproducibility, External Scenario–Test Link, Request/Correlation Identifier, Model KG, Scenario KG, Test KG, Knowledge Graph Integration, Graph Query Finding, Validation Evidence Candidate, provisional gap-situation names.
 
 ## Open / deferred (not decided)
 
-- Result schema, status vocabulary, evidence model, explanation structure.
+- Result schema, status vocabulary, explanation structure.
 - Link-mutation authority (service REST call vs. subsystem after response).
-- UKG storage technology, property graph vs. RDF, snapshot vs. delta, retention, caching.
-- Physical analysis-result storage, retention/deletion, intermediate reasoning artifacts, caching.
-- Whether artifact-specific KGs are independently versioned/persisted.
-- BDD domain model, graph schemas, alignment strategy, query/reasoning mechanism (Cypher, LLM, GraphRAG).
+- Final UKG/node/relationship ontology and physical version-isolation mechanism; retention, caching.
+- Physical analysis-result storage, retention/deletion, intermediate reasoning artifacts.
+- Knowledge graph integration/alignment algorithms beyond explicit fixtures.
+- BDD details and source-graph extraction completeness.
+- Cypher generation strategy/query catalogue (predefined manual query is the V0 baseline).
+- Evidence model/sufficiency, MBTT detection, many-to-many/collective evidence.
+- Whether/how established validation relationships are materialised.
 - Scope identity derivation; multi-root scopes; reusable scenarios/tests; composite/application-level scope abstractions.
 - Timeout value, cancellation, result envelope for execution failures.
 - REST endpoint paths, payload schemas, error codes.
 - Evaluation harness invocation (in-process/library vs service endpoint) — deferred to Evaluation/Prototype Architecture.
 - Authentication/authorization — deferred.
 - Ground-truth construction methodology.
+- Recreating persistent Docker volumes or deleting research data is never part of ordinary development.
 
 ## Working notes
 
-- Commit `06dfdc3` contains the initial documentation baseline; `aefdede` finalized the Scope & System Boundary session. Later documentation changes are uncommitted.
-- Domain Concepts & Ubiquitous Language Grill is also closed; see `docs/domain-concepts-summary.md` and ADR-0012–0015.
-- Prototype Architectural Baseline Grill is closed; see `docs/prototype-architecture-baseline.md` and ADR-0016–0020. No code exists yet.
-- `Dataset/` and research-library binaries are git-ignored; `resource-structure.txt` is intentionally untracked (UTF-16, stale).
+- HEAD `9152138` (`init in github.`) includes the documentation baseline, Step 1 skeleton, and connectivity tests. Step 0 graph-slice documentation changes are uncommitted.
+- Domain Concepts & Ubiquitous Language Grill is closed; see `docs/domain-concepts-summary.md` and ADR-0012–0015.
+- Prototype Architectural Baseline Grill is closed; see `docs/prototype-architecture-baseline.md` and ADR-0016–0020.
+- Graph-oriented vertical-slice Step 0 is complete; see `docs/vertical-slice-v0.md` and ADR-0021–0022. Skeleton code exists; graph/query/orchestrator code does not.
+- `Dataset/` and research-library binaries are git-ignored; `resource-structure.txt` is now tracked (stale UTF-16 inventory).

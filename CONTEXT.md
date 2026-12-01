@@ -18,6 +18,8 @@ A stakeholder/business need, rule, expectation, or intended behavior. **Research
 
 The supplied Gherkin Scenario is the operational behavioral reference. Service findings are phrased relative to the supplied behavioral specification, not as absolute requirement correctness or requirement coverage. Explicit requirement traceability may be added later as a new input/domain concept if needed.
 
+Validating a Scenario involves the path Scenario → modelled representation → Test Case(s) → evidence; query findings and graph connectivity are intermediate signals, not validation by themselves.
+
 ## Verification (thesis-specific)
 
 Determining whether the **BPMN model itself** is built correctly and is technically/structurally valid: deadlocks or control-flow defects, exception handling, required services/dependencies, structural/technical soundness or executability.
@@ -36,6 +38,8 @@ Existing Test Case(s)-> potential evidence for validating that behavior
 
 Core question: for each concrete Scenario, which existing Test Case or combination of Test Cases provides sufficient evidence to validate the expected behavior, in the context of its representation in the target BPMN Process model?
 
+The analytical mechanism is UKG-centric: the Model KG, Scenario KG, and Test KG are integrated into the UKG; validation-oriented Cypher queries traverse the integrated graph and produce findings. Findings and derived evidence candidates remain intermediate; sufficiency is assessed separately. The eventual validation relationships are many-to-many and may require collective evidence from multiple Test Cases.
+
 The **origin of a Test Case is irrelevant**: it may be manually authored, generated, or produced by another testing mechanism. The service evaluates the available Test Case and evidence, not how it was created.
 
 The service performs evidence-based Validation Assessment of Scenario behavior; it does not perform BPMN-model Verification.
@@ -49,27 +53,59 @@ A lightweight organizational grouping for Scenarios originating from the same Gh
 - Not part of the validation/reasoning model; no Feature-level reasoning or first-class persisted conclusions.
 - Any future Feature-level summary is derived from member Scenario outcomes.
 
-## BPMN Knowledge Graph
+## Model Knowledge Graph (Model KG)
 
-A knowledge representation extracted from a BPMN artifact. Its detailed schema is not yet defined.
+A knowledge representation extracted from BPMN and other relevant models in the declared scope: process elements, events, activities, gateways, sequence flows, conditions, and behavioural relationships, with provenance to source artifact identity/revision. BPMN is the primary source in V0. Also referred to as the BPMN Knowledge Graph when BPMN is the only model source.
 
-## Scenario Knowledge Graph
+It is a logical graph representation; the final schema and node/relationship taxonomy are not yet defined.
 
-A knowledge representation extracted from behavioral specifications expressed using BDD/Gherkin concepts. Its detailed schema is not yet defined.
+## Scenario Knowledge Graph (Scenario KG)
 
-## Test Knowledge Graph
+A knowledge representation extracted from behavioral specifications expressed using BDD/Gherkin concepts: concrete scenarios, preconditions, actions/triggers, expected outcomes, and step relationships, preserving Given/When/Then semantics and source provenance. Its detailed schema is not yet defined.
 
-A knowledge representation extracted from existing test cases and available associated evidence. Its detailed schema is not yet defined.
+## Test Knowledge Graph (Test KG)
+
+A knowledge representation extracted from existing test cases and available associated evidence: test definitions, inputs/actions, expected paths/outcomes, assertions, and optional execution observations, with source provenance. A Test Case specification remains distinct from a Test Execution. Its detailed schema is not yet defined.
+
+## Knowledge Graph Integration
+
+The construction of meaningful relationships among the Model KG, Scenario KG, and Test KG. Integration is not the mere co-location of unrelated nodes under a shared version; it preserves source identity, revision, provenance, and the distinction between extracted facts and inferred relationships. Integration methods may be explicit references, alignment, semantic mapping, entity resolution, or later LLM assistance. V0 uses only explicit, replaceable research-fixture mappings labelled as such.
 
 ## Unified Knowledge Graph (UKG)
 
-The integrated knowledge representation combining knowledge from the BPMN, Scenario, and Test domains while preserving provenance.
+The integrated knowledge representation combining knowledge from the Model KG, Scenario KG, and Test KG through meaningful cross-source relationships while preserving provenance.
 
-The UKG is **persistent and versioned**: a UKG version represents one analysis-scope artifact state. A change in any relevant artifact revision produces a new UKG version; the previous version remains distinguishable. The UKG is not semantically a continuously mutated graph — incremental construction is only an implementation optimization. Persistence technology and physical schema are not yet selected, and whether the artifact-specific graphs are persisted independently is undecided (see `docs/adr/0001-persist-the-unified-knowledge-graph.md` and `docs/adr/0005-version-the-ukg-per-artifact-state.md`).
+The UKG is an **explicit integrated graph**, not a collection of artifact snapshots. It is **persistent and versioned**: a UKG version represents one artifact content state plus one UKG construction version. A change in any relevant artifact revision/content hash, extraction behaviour, graph schema placement, or integration mapping produces a new UKG version; the previous version remains distinguishable. The UKG is not semantically a continuously mutated graph — incremental construction is only an implementation optimization.
+
+Neo4j is the accepted prototype persistence **and query platform**; the final physical schema and version-isolation mechanics are deferred. The three source KGs are logical graphs and may share one Neo4j instance (ADR-0005, ADR-0017, ADR-0021, ADR-0022).
 
 ## Artifact Version
 
 The identity/revision of a supplied source artifact (BPMN model, scenario set, test set, evidence) as supplied by the external subsystem. Distinct from a UKG version.
+
+## Artifact Content State
+
+The internal content identity of a supplied artifact, represented by a content hash. Same external artifact ID and revision with different content yields a distinct internal content state; it is never silently treated as the same UKG input (ADR-0022).
+
+## Artifact Processing Status
+
+A record of what happened to a supplied artifact: supplied, parsed/normalized, graph-represented, diagnostic-only, or unprocessed. Malformed or unsupported artifacts remain visible with their identities, revisions, and diagnostics; they must not silently disappear from the analysis scope.
+
+## UKG Construction Version
+
+The version identity of the knowledge-construction pipeline: extraction behaviour, graph schema placement, and integration mappings. It participates in UKG reuse identity. Distinct from external artifact identity, artifact content state, analysis method version, and Analysis Run ID.
+
+## Analysis Method Version
+
+The version identity of the analytical method: queries, stage implementations, and eventual evidence rules. Recorded in Analysis Results. A change here does not by itself require rebuilding the UKG.
+
+## Graph Query Finding
+
+The result of executing a read-only analytical Cypher query against one UKG version, expressed as matched graph elements/paths plus provenance and query/mapping basis. A Graph Query Finding is not automatically validation evidence, and an empty finding is not proof of absence.
+
+## Validation Evidence Candidate
+
+Provisional behavioural evidence derived from graph query findings and source provenance. It is a candidate for assessment, not a sufficiency conclusion and not an established validation relationship.
 
 ## Request/Correlation Identifier
 
@@ -119,7 +155,7 @@ Sub-Processes, Call Activities, and explicitly supplied called/supporting Proces
 
 ## Scenario–Test Relationship
 
-An umbrella term for a relationship between a behavioral scenario and one or more test cases. In the analysis domain it takes distinct forms: Candidate Relationship (hypothesis), Analytical Validation Relationship (analyzed relationship), and External Scenario–Test Link (subsystem-owned persisted link). A Scenario–Test Relationship is never automatically semantic validation.
+An umbrella term for a relationship between a behavioral scenario and one or more test cases. In the analysis domain it takes distinct forms: Candidate Relationship (hypothesis), Structural Traceability (model-grounded structural correspondence), Analytical Validation Relationship (analyzed relationship), eventual established validation relationships, and External Scenario–Test Link (subsystem-owned persisted link). A Scenario–Test Relationship is never automatically semantic validation. Established validation relationships are not produced by V0 and their materialisation is deferred.
 
 ## Test Case
 
@@ -133,9 +169,9 @@ A particular execution/observation of a Test Case. A Test Case is the definition
 
 ## Evidence
 
-Traceable information that may support, weaken, contradict, or leave unresolved a Validation Claim. Potential sources include supplied test definitions, assertions, execution results, observed/expected outcomes, and artifact correspondences — subject to the Analysis Signal boundary.
+Traceable information that may support, weaken, contradict, or leave unresolved a Validation Claim. Potential sources include supplied test definitions, assertions, execution results, observed/expected outcomes, artifact correspondences, and derived graph-query findings — subject to the Analysis Signal boundary.
 
-Evidence is not automatically sufficient merely because it exists. The exact evidence model and sufficiency criteria are deferred.
+Externally supplied execution information is source input, not the same thing as validation evidence discovered through UKG analysis. Evidence is not automatically sufficient merely because it exists; a query result, graph path, or successful Cypher execution is not sufficiency by itself. The exact evidence model and sufficiency criteria are deferred.
 
 ## Analysis Signal
 
@@ -183,13 +219,13 @@ The process that a scenario or test case is declared to belong to. Ownership doe
 
 ## Analysis Request
 
-The single input of an operational analysis, covering one Analysis Scope. The request is **self-contained**: it carries the actual artifacts rather than identifiers to be resolved by fetching. Each artifact also carries stable source identity (see *Artifact Identity*).
+The single input of an operational analysis, covering one Analysis Scope. The request is **self-contained**: it carries the actual artifacts rather than identifiers to be resolved by fetching. Each artifact carries stable external source identity (see *Artifact Identity*); its content is hashed internally to form artifact content state.
 
 ## Analysis Result
 
-The single output of an analysis: a structured and explainable assessment of Scenario–Test relationships for the requested Analysis Scope. Conceptually it can express, per behavioral scenario: the relevant test case(s); the relationship assessment; supporting or contradicting evidence; insufficient/unknown evidence; and the explanation.
+The single output of an analysis: a structured and explainable assessment of Scenario–Test relationships for the requested Analysis Scope, plus graph query findings and artifact processing records where applicable. Conceptually it can express, per behavioral scenario: the relevant test case(s); the relationship assessment; supporting or contradicting evidence; insufficient/unknown evidence; and the explanation.
 
-A completed run's result is persisted immutably and is addressable by its Analysis Run. It is **not** an external Scenario–Test validation link. Its exact schema and status vocabulary are not yet defined.
+A completed run's result is persisted immutably and is addressable by its Analysis Run. It records the UKG version and the analysis method/query provenance. It is **not** an external Scenario–Test validation link. Its exact schema and status vocabulary are not yet defined.
 
 ## External Scenario–Test Link
 
@@ -197,7 +233,7 @@ A user-facing validation link between a behavioral scenario and test case(s) tha
 
 ## Artifact Identity
 
-Stable metadata that ties a supplied artifact to its exact counterpart in the external subsystem: artifact identifier, artifact type, source-system identifier, version/revision, and possibly a content hash. The exact metadata schema is not yet defined.
+Stable external metadata that ties a supplied artifact to its exact counterpart in the external subsystem: artifact identifier, artifact type, source-system identifier, and version/revision. The internal content hash is separate from, and never replaces, this external identity. The exact metadata schema is not yet defined.
 
 ## Analysis Core
 
@@ -241,7 +277,7 @@ A valid request whose analysis did not complete because of an operational limit 
 
 ## Analysis Reproducibility
 
-Reconstructability of the analysis context: which external artifact identities/revisions, which UKG version, and which analysis run produced a result. It does not imply deterministic or byte-identical analytical output, and it does not imply idempotent retries.
+Reconstructability of the analysis context: which external artifact identities/revisions and internal content hashes, which UKG version and construction version, which analysis method/query version, and which analysis run produced a result. It does not imply deterministic or byte-identical analytical output, and it does not imply idempotent retries.
 
 ## Validation-Failure Taxonomy (V0)
 
@@ -283,15 +319,17 @@ Authoritative judgments about expected Scenario–Test relationships, used to ev
 The following are deliberately **not** defined yet; do not introduce stabilizing definitions for them outside a design session that explicitly addresses them:
 
 - the precise representation of BDD structures (Feature, Scenario Outline, Examples, steps);
-- graph node/edge schemas and alignment concepts;
+- final source-graph/UKG node and relationship schemas, provenance graph, and integration/alignment algorithms beyond explicit fixtures;
 - evidence types, evidence-source selection, and sufficiency criteria;
-- semantic validation criteria;
+- semantic validation criteria and MBTT detection;
+- Cypher query-generation strategy, query catalogue, and text-to-Cypher/LLM assistance;
 - the semantic-link lifecycle and its state names;
 - request/response payload shapes for the REST contract;
 - the artifact-identity metadata schema and the status vocabulary;
 - exact Validation Claim decomposition/cardinality and the traceability relation's precise semantics;
 - the ground-truth construction and adjudication methodology;
-- UKG physical versioning (snapshot vs delta), retention policy, and analysis-result caching;
-- identifier formats, UUID schemes, database keys, and content-hash algorithms;
+- UKG physical version-isolation/versioning mechanics (snapshot vs delta), retention policy, and analysis-result caching;
+- identifier formats, UUID schemes, database keys, content-hash algorithms, and analysis-method version registration;
 - physical analysis-result storage, retention/deletion, and whether intermediate reasoning artifacts are persisted;
+- whether/how established validation relationships are materialised in the UKG, results, or another mechanism;
 - reusable scenarios/tests across processes, composite multi-process and application-level scope design, and the abstractions (e.g. substitutable Analysis Scope) that will support them.

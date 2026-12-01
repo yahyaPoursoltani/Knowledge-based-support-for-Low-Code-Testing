@@ -1,6 +1,7 @@
 # ADR-0009: Identifier ownership across the two systems
 
-- **Status:** Accepted
+- **Status:** Accepted (clarified by ADR-0022: content hashes and UKG construction versions are internal state, not replacements for external identity)
+- **Amendment note:** the historical "future internal content fingerprint" wording below is retained; content hashing is now part of internal artifact state and UKG reuse identity (ADR-0022).
 - **Date:** 2026-10-26
 - **Scope:** Knowledge-Based Validation Service / external subsystem boundary
 

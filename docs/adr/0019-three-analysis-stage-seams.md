@@ -1,6 +1,6 @@
 # ADR-0019: Three analysis stages as orchestration seams
 
-- **Status:** Accepted
+- **Status:** Accepted (clarified by ADR-0021: graph construction/integration precede the stages; graph querying and evidence derivation are shared capabilities, not exclusive to Structural Traceability. V0 placeholder outcomes remain `not_assessed`; they must not claim insufficiency or MBTT.)
 - **Date:** 2026-10-27
 - **Scope:** Prototype analysis architecture
 

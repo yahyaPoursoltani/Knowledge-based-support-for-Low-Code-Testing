@@ -1,0 +1,225 @@
+# Vertical Slice V0 — Graph-Oriented Plan
+
+- **Status:** Approved implementation plan (Step 0 documentation). Not implemented.
+- **Date:** 2026-12-01
+- **Authority:** ADR-0021, ADR-0022, ADR-0005, ADR-0009, ADR-0017, ADR-0019, ADR-0012, ADR-0014
+- **Scope:** First executable graph-oriented vertical slice only. No final ontology, validation algorithm, or established validation relationship.
+
+## Approved research workflow
+
+```text
+Test Case Artifacts  -> Test Case KG
+Scenario Artifacts   -> Scenario KG
+BPMN/other models    -> Model KG
+Three source KGs     -> Knowledge Graph Integration -> UKG
+UKG -> Cypher query execution -> query findings
+    -> provisional behavioural validation evidence
+    -> evidence sufficiency assessment
+    -> (eventual) established validation relationships
+```
+
+The UKG is explicit, integrated, versioned graph state. It is not a snapshot collection. Graph querying is an analytical capability shared across future stages; V0 uses it only inside Structural Traceability, but that is not a permanent assignment.
+
+## Implemented in this slice
+
+1. One self-contained Analysis Request: BPMN XML, per-scenario Gherkin snippets, Test JSON, optional execution observations, external identities/revisions, content hashes.
+2. Minimal deterministic extraction into three source graph representations with provenance.
+3. Explicit service-side fixture integration into a UKG version with `basis = explicit_fixture`.
+4. Atomic persistence/retrieval of the UKG graph in the existing Neo4j.
+5. One predefined, parameterized, read-only Cypher query across Scenario → Model → Test/Assertion.
+6. Query findings with source provenance; provisional evidence candidates.
+7. Candidate Discovery (empty placeholder), Structural Traceability (query consumer), Validation Assessment (`not_assessed`).
+8. Immutable Analysis Result; retrieval by run ID; separate runs per request.
+9. Thin REST and CLI adapters over one application core.
+
+## Deferred
+
+Final ontology/schema; complete semantic extraction; automatic alignment/inference; LLM extraction or Cypher generation; GraphRAG/embeddings/GNN; evidence sufficiency and MBTT detection; `VALIDATES` materialisation; many-to-many/collective evidence aggregation; Scenario Outline support; multi-process BPMN artifacts; Camunda/CPT contract; full evaluation harness; UI; test execution.
+
+## End-to-end flow
+
+```text
+REST/CLI -> AnalysisRequest
+  -> validate envelope, identities, content hashes
+  -> parse BPMN (fatal if unusable) and create Analysis Run
+  -> normalize scenarios/tests/evidence -> source graphs + diagnostics
+  -> fixture integration -> UKG graph (Model KG + Scenario KG + Test KG + edges)
+  -> atomic find-or-create UKG version
+  -> attach UKG to run
+  -> Candidate Discovery (empty)
+  -> Structural Traceability:
+       run read-only Cypher against the exact UKG version
+       -> query findings + provenance
+       -> provisional evidence candidates
+  -> Validation Assessment: not_assessed per scenario
+  -> atomically persist immutable result + complete run
+  -> return; GET/CLI retrieves by run ID
+```
+
+Candidate Discovery does not fabricate relevance. Structural Traceability records fixture-based structural findings only; it does not establish semantic validation. Validation Assessment does not emit Representation Gap, Traceability Gap, Semantic Validation Insufficiency, MBTT, or Validated for fixture-based analysis.
+
+## Temporary graph model
+
+All labels and properties are temporary placement holders.
+
+```text
+(:UkgVersion {id, state_key, ukg_construction_version, schema_version, created_at})
+
+(:Artifact {artifact_id, kind, revision, content_hash,
+            external_process_id, bpmn_internal_process_id,
+            processing_status, diagnostic_codes})
+(:UkgVersion)-[:HAS_ARTIFACT]->(:Artifact)
+
+# Model KG
+(:ProcessModel {process_model_id, name})
+(:ModelElement {element_id, element_type, name})
+(:ModelElement)-[:FLOWS_TO {flow_id}]->(:ModelElement)
+(:UkgVersion)-[:HAS_MODEL]->(:ProcessModel)
+(:ProcessModel)-[:HAS_ELEMENT]->(:ModelElement)
+(:Artifact)-[:REPRESENTS_PROCESS]->(:ProcessModel)
+
+# Scenario KG
+(:Scenario {scenario_id, revision, name})
+(:ScenarioStep {step_id, position, clause, text})   # clause: given | when | then
+(:UkgVersion)-[:HAS_SCENARIO]->(:Scenario)
+(:Scenario)-[:HAS_STEP]->(:ScenarioStep)
+(:Artifact)-[:REPRESENTS_SCENARIO]->(:Scenario)
+
+# Test KG
+(:TestCase {test_id, revision, name})
+(:TestStep {step_id, position, action})
+(:Assertion {assertion_id, expression})
+(:TestExecution {execution_id, revision, outcome})   # optional supplied observation
+(:UkgVersion)-[:HAS_TEST]->(:TestCase)
+(:TestCase)-[:HAS_STEP]->(:TestStep)
+(:TestCase)-[:HAS_ASSERTION]->(:Assertion)
+(:TestExecution)-[:EXECUTES]->(:TestCase)
+(:Artifact)-[:REPRESENTS_TEST]->(:TestCase)
+
+# Integration (V0 fixture only)
+(:ScenarioStep)-[:EXPRESSES {basis: "explicit_fixture", inferred: false, mapping_id}]->(:ModelElement)
+(:TestStep)-[:EXERCISES {basis: "explicit_fixture", inferred: false, mapping_id}]->(:ModelElement)
+(:Assertion)-[:CHECKS {basis: "explicit_fixture", inferred: false, mapping_id}]->(:ModelElement)
+```
+
+No automatic equivalence, textual-similarity edges, or `VALIDATES` edges. `processing_status` distinguishes supplied, parsed, graph-represented, diagnostic-only, and unprocessed artifacts.
+
+## Illustrative integrated graph
+
+```text
+(UkgVersion)
+  -[:HAS_SCENARIO]->(Scenario S1)
+      -[:HAS_STEP]->(Step S1-WHEN: "eligible applicant applies")
+          -[:EXPRESSES {explicit_fixture}]->(Task "Check eligibility")
+
+      -[:HAS_STEP]->(Step S1-THEN: "loan is approved")
+          -[:EXPRESSES {explicit_fixture}]->(EndEvent "Approved")
+
+  -[:HAS_MODEL]->(ProcessModel P)
+      -[:HAS_ELEMENT]->(Task "Check eligibility")
+      -[:HAS_ELEMENT]->(EndEvent "Approved")
+
+  -[:HAS_TEST]->(TestCase T1)
+      -[:HAS_STEP]->(TestStep "complete eligibility")
+          -[:EXERCISES {explicit_fixture}]->(Task "Check eligibility")
+      -[:HAS_ASSERTION]->(Assertion A1 "approved")
+          -[:CHECKS {explicit_fixture}]->(EndEvent "Approved")
+```
+
+## Representative query
+
+```cypher
+MATCH (v:UkgVersion {id: $ukg_version_id})
+MATCH (v)-[:HAS_SCENARIO]->(s:Scenario {scenario_id: $scenario_id})
+MATCH (s)-[:HAS_STEP]->(when_step:ScenarioStep {clause: "when"})
+MATCH (when_step)-[expr:EXPRESSES {basis: $basis}]->(activity:ModelElement)
+
+MATCH (v)-[:HAS_TEST]->(t:TestCase)
+MATCH (t)-[:HAS_STEP]->(test_step:TestStep)
+MATCH (test_step)-[exer:EXERCISES {basis: $basis}]->(activity)
+
+OPTIONAL MATCH (s)-[:HAS_STEP]->(then_step:ScenarioStep {clause: "then"})
+OPTIONAL MATCH (then_step)-[expr_out:EXPRESSES {basis: $basis}]->(outcome:ModelElement)
+OPTIONAL MATCH (t)-[:HAS_ASSERTION]->(a:Assertion)
+OPTIONAL MATCH (a)-[chk:CHECKS {basis: $basis}]->(outcome)
+
+RETURN s.scenario_id              AS scenario_id,
+       t.test_id                  AS test_id,
+       activity.element_id        AS activity_id,
+       outcome.element_id         AS outcome_id,
+       collect(DISTINCT when_step.step_id)  AS scenario_when_steps,
+       collect(DISTINCT then_step.step_id)  AS scenario_then_steps,
+       collect(DISTINCT test_step.step_id)  AS test_steps,
+       collect(DISTINCT a.assertion_id)     AS assertion_ids,
+       collect(DISTINCT expr.mapping_id)    AS mapping_ids
+```
+
+The query uses the declared direction `(:TestCase)-[:HAS_STEP]->(:TestStep)`, requires the Scenario When-step → model activity mapping, and uses relationship property maps for basis filtering. `OPTIONAL MATCH` allows missing Then/assertion mappings without erasing the required When/activity structural finding.
+
+**Demonstrates:** a real cross-source traversal inside one UKG version, with model elements, assertion IDs, and mapping provenance.  
+**Does not demonstrate:** that the assertion or test validates the scenario, execution success/failure, evidence sufficiency, absence when there are no rows, or any `VALIDATES` relationship.
+
+## Version isolation
+
+- Every UKG graph node/relationship is version-local; nodes are not shared across versions.
+- Queries are anchored at `(:UkgVersion {id: $ukg_version_id})` and traverse only that version’s root relationships.
+- Integration edges exist only within one version.
+- Future integration test: two UKG versions with the same external IDs must not influence each other’s query findings.
+
+## Identity and method versions
+
+Keep separate:
+
+```text
+external artifact identity/revision
+!= internal artifact content state
+!= UKG construction version
+!= analysis method version
+!= Analysis Run ID
+```
+
+- UKG state key includes scope/target, sorted artifact `{kind, id, revision, content_hash}`, and `ukg_construction_version` (extraction, graph schema placement, integration mappings).
+- Same content + construction version may reuse a UKG; content or construction changes create a new UKG.
+- Query/analysis-method changes do not rebuild the UKG; results record `analysis_method_version` / query provenance.
+- Same external ID + revision with different content creates a distinct UKG state and a revision/content integrity diagnostic (ADR-0022).
+
+## Integration fixture rules
+
+- Fixture mappings live in service-side analysis fixture data, not in general orchestration and not in the external contract.
+- Every integration edge records `basis = explicit_fixture`, `inferred = false`, `mapping_id`.
+- Fixture data is replaceable; it is not a discovered scientific relationship.
+- Unmapped artifacts remain graph-represented without integration edges and are reported as such.
+
+## Module responsibilities
+
+- `domain/`: artifact/provenance records; source graph and UKG records; query findings; analysis records.
+- `application/`: request validation, state key/IDs, orchestration, ports (UKG, run/result, integration, query, stages), serialization.
+- `ingestion/`: parser contracts and normalization into source graphs.
+- `analysis/`: fixture integration, query-driven structural traceability, empty candidate discovery, not-assessed validation.
+- `infrastructure/`: BPMN/Gherkin/Test parsers; atomic Neo4j graph/run/result adapters; Cypher adapter; constraints.
+- `api/`, `cli/`: thin inbound adapters; `bootstrap.py`: composition/lifecycle.
+
+Dependency direction remains `domain <- application/ingestion <- analysis/infrastructure <- bootstrap <- REST/CLI`. Core does not import Neo4j, Cypher, FastAPI, or parsers.
+
+## Incremental implementation steps
+
+1. Domain graph/artifact/analysis records; request validation; state key including content hash + construction version. Unit tests only.
+2. Deterministic parsers → three source graphs + artifact processing records/diagnostics. Unit tests.
+3. Fixture integration → UKG graph; fake query/stages; orchestrator, evidence candidates, stage order, no scientific claims. Unit tests.
+4. Neo4j graph/query/run-result adapters with transactions/constraints/version isolation. Integration tests.
+5. Bootstrap, CLI, sample positive/negative requests.
+6. REST API, `__main__` entrypoint, PyCharm/run.bat conflict guard.
+7. End-to-end positive/negative query tests, docs, Ruff.
+
+## Acceptance criteria
+
+- Three artifact families have actual Neo4j node/relationship representations.
+- An explicit fixture integration creates cross-source UKG edges with provenance.
+- The UKG is persisted/retrieved atomically; queries are version-isolated.
+- One real read-only parameterized Cypher query traverses Scenario → Model → Test/Assertion.
+- Findings are traceable to external artifact IDs/revisions and mapping basis.
+- Positive fixture yields findings; negative fixture (removed/echoed mapping or assertion) changes findings without asserting absence, Traceability Gap, insufficiency, or MBTT.
+- Candidate Discovery empty; Structural Traceability provisional; Validation Assessment `not_assessed`.
+- Run/UKG/result identities preserved; repeated requests create new runs; changed content/revision creates a new UKG and preserves history.
+- REST and CLI share the core; unit tests need no Neo4j; integration/E2E use real Neo4j; Ruff passes.
+- Integration skips are reported as incomplete, not full acceptance.

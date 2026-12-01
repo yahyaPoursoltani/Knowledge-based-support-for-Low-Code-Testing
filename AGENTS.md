@@ -1,15 +1,17 @@
 # AGENTS.md
 
 ## Current state
-- Implementation Step 1 is complete: `src/validation_service` skeleton, editable install, Neo4j connectivity adapter, unit + integration tests. No REST API, orchestrator, or vertical slice yet.
-- Follow `docs/prototype-architecture-baseline.md` and ADR-0016–0020. Do not add graph schemas, Cypher, evidence algorithms, or LLM code before the relevant design step.
+- Step 1 skeleton is complete: `src/validation_service` package, editable install, Neo4j connectivity adapter, unit + integration tests.
+- Step 0 documentation is complete for the approved graph-oriented vertical slice: three source KGs → integration → UKG → Cypher query findings → provisional evidence → stages. No graph/query/orchestrator code is implemented yet.
+- Follow `docs/vertical-slice-v0.md`, `docs/prototype-architecture-baseline.md`, and ADR-0021/0022 (with ADR-0001–0020). Do not add a final ontology, automatic alignment/Cypher generation, LLM code, or validation conclusions before the relevant implementation/design step.
 - Commands below are verified; use `.venv` and never invent alternatives.
 
 ## Environment gotchas
 - Platform is Windows with PowerShell 5.1. `&&` and `||` are unsupported; chain with `; if ($?) { ... }`.
 - The working path contains a space (`D:\PhD Thesis Solution`) — always quote paths.
 - Git repo exists on `main` with commits; keep generated artifacts out of version control via `.gitignore`.
-- Neo4j runs through Docker Compose (`neo4j:2026.05-community`, locally cached). The Python code reads `NEO4J_*` from the process environment; `.env` is read by Docker Compose only (no dotenv dependency), so export the same values for tests/PyCharm.
+- Neo4j runs through Docker Compose (`neo4j:2026.05-community`, locally cached). The Python code reads `NEO4J_*` from the process environment (no dotenv dependency). Docker Compose reads `.env` for interpolation; `run.bat` also loads `.env` into the process environment. Export the same values for direct tests/PyCharm.
+- The thesis architecture is UKG-centric: Model KG + Scenario KG + Test KG → integration → UKG → Cypher query findings → provisional evidence → analysis stages. Cypher/driver usage stays in infrastructure; query results are not validation evidence.
 
 ## Conventions
 - Owner preferences (apply unless the project establishes otherwise):
@@ -81,7 +83,7 @@ lint:         .\.venv\Scripts\ruff.exe check .
 typecheck:    not configured (mypy deferred)
 ```
 
-Integration tests require `docker compose up -d` and exported `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD`.
+Integration tests require `docker compose up -d` and exported `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD`. A skipped integration suite is not full acceptance; report skips explicitly.
 
 ## Structure
 Python `src/` layout with the accepted modular layers:
@@ -92,6 +94,7 @@ Python `src/` layout with the accepted modular layers:
 - `tests/unit/`, `tests/integration/`, `tests/fixtures/`.
 - `data/sample/` — small development fixtures only. `Dataset/` and `Study Resources/` are not package content and must not be scanned by ordinary tests.
 - `pyproject.toml`, `docker-compose.yml`, `.env.example` — project/tooling/Neo4j setup.
-- `docs/adr/`, `docs/prototype-architecture-baseline.md`, `CONTEXT.md`, `README.md` — decisions and terminology.
+- `docs/adr/`, `docs/prototype-architecture-baseline.md`, `docs/vertical-slice-v0.md`, `CONTEXT.md`, `README.md` — decisions, approved slice plan, terminology.
+- Planned graph-slice code (`domain/graph.py`, fixture integration, Neo4j query adapter) is not implemented yet.
 
 No service entrypoint exists yet (no FastAPI app, orchestrator, or vertical slice).

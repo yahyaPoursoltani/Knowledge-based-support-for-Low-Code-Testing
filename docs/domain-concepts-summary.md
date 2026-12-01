@@ -2,8 +2,9 @@
 
 - **Session:** Domain Concepts & Ubiquitous Language (closed)
 - **Date:** 2026-10-26
-- **Scope:** V0 domain semantics only. No graph schema, API, algorithm, evidence scoring, or implementation design.
+- **Scope:** V0 domain semantics only. Final graph schema, API, algorithm, evidence scoring, and implementation design remain deferred.
 - **Source note:** `fig_Validation_Fail_Taxonomy.pdf` was referenced by the researcher but is not present in the repository; the staged flow is recorded from the researcher's statement (ADR-0012).
+- **Addendum 2026-12-01:** graph-centric clarification recorded: three source KGs → integration → UKG → Cypher findings → provisional evidence. See ADR-0021 and ADR-0022; final ontology remains deferred.
 
 ## Research-context terms
 
@@ -100,6 +101,44 @@ The explicitly declared artifact boundary over which one analysis may reason.
 
 The Process a Scenario or Test Case is declared to belong to. Ownership ≠ participation: a test owned by one process may provide evidence for a scenario owned by another, within the same scope.
 
+## Knowledge graph terms
+
+### Model Knowledge Graph (Model KG)
+
+A logical graph extracted from BPMN and other relevant models: process elements, events, activities, gateways, flows, conditions, behavioural relationships, with provenance to source artifacts. Final schema deferred.
+
+### Scenario Knowledge Graph (Scenario KG)
+
+A logical graph extracted from behavioural specifications: concrete scenarios, preconditions, actions/triggers, expected outcomes, step relationships, with provenance. Final schema deferred.
+
+### Test Knowledge Graph (Test KG)
+
+A logical graph extracted from test definitions and optional execution information: steps, actions, expected paths/outcomes, assertions, observations, with provenance. Test specification and execution remain distinct. Final schema deferred.
+
+### Knowledge Graph Integration
+
+The construction of meaningful cross-source relationships among the three source KGs. Integration is not co-location of unrelated nodes under one version. It preserves provenance and distinguishes explicit from inferred relationships. V0 uses only explicit, replaceable research-fixture mappings, not discovered scientific relationships.
+
+### Unified Knowledge Graph (UKG)
+
+The integrated, versioned graph combining the Model KG, Scenario KG, and Test KG through integration relationships. The UKG is explicit graph state, not a snapshot collection, and is the object of validation-oriented Cypher queries. Neo4j is the prototype platform; final ontology/schema/version-isolation mechanics are deferred.
+
+### Graph Query Finding
+
+The result of a read-only analytical Cypher query against exactly one UKG version: matched elements/paths plus provenance and mapping/query basis. A query finding is not automatically validation evidence; an empty finding is not proof of absence.
+
+### Validation Evidence Candidate
+
+Provisional behavioural evidence derived from UKG query findings and provenance. It is not a sufficiency conclusion and not an established validation relationship.
+
+### UKG Construction Version
+
+The version of extraction behaviour, graph schema placement, and integration mappings used to build a UKG. It participates in UKG reuse identity and is distinct from external artifact identity, artifact content state, analysis method version, and Analysis Run.
+
+### Analysis Method Version
+
+The version of queries, stage implementations, and evidence rules used for analysis. Recorded in results; changes do not automatically rebuild the UKG.
+
 ## Test and evidence terms
 
 ### Test Case
@@ -118,15 +157,18 @@ A particular execution/observation of a Test Case. Test Case ≠ Test Execution;
 
 Traceable information that may support, weaken, contradict, or leave unresolved a Validation Claim.
 
-- Candidate sources: relevant test definitions, assertions, expected/observed outcomes, execution results.
+- Candidate sources: relevant test definitions, assertions, expected/observed outcomes, execution results, and derived graph-query findings.
+- Externally supplied execution information is source input, not the same as validation evidence discovered through UKG analysis.
+- Structural correspondence, graph connectivity, query success, and a query result are not evidence by themselves.
 - Existence ≠ sufficiency; the evidence model and sufficiency criteria are deferred.
 
 ### Analysis Signal
 
-Information used to discover, prioritize, or reason about possible relationships or evidence — structural correspondence, graph paths, similarity, mappings, LLM suggestions.
+Information used to discover, prioritize, or reason about possible relationships or evidence — structural correspondence, graph paths, similarity, mappings, query findings, LLM suggestions.
 
 - Analysis Signal ≠ Validation Evidence; not semantic validation proof by itself.
 - Conceptual distinction only; **not** a modeled/persisted first-class entity in V0.
+- Query findings may become provisional evidence candidates only through explicit derivation, never automatically.
 
 ### Structural Traceability
 
@@ -188,11 +230,13 @@ Specified behavior
 
 V0 has no Contradictory Evidence or Validation Contradiction concept, no contradiction taxonomy, and no artifact-repair adjudication. If evidence is insufficient, the behavior is not established as validated.
 
+Graph query findings and provisional evidence candidates do not by themselves satisfy the semantic-validation stage, and an empty finding is not proof of a gap or absence.
+
 ## Result and link terms
 
 ### Analysis Result
 
-Persisted, immutable, run-addressable analytical output for a scope. Not an External Scenario–Test Link; status vocabulary deferred.
+Persisted, immutable, run-addressable analytical output for a scope, recording the UKG version and analysis-method/query provenance. Not an External Scenario–Test Link; status vocabulary deferred. May expose graph query findings, artifact processing records, and provisional evidence candidates separately from assessments.
 
 ### External Scenario–Test Link
 
@@ -203,8 +247,11 @@ A persisted, user-facing Scenario–Test relationship owned and lifecycle-manage
 - Requirement may be illustrated by multiple Scenarios (research context only).
 - Feature groups Scenarios; never a validation subject.
 - Scenario Outline + 1 Example Row = 1 Scenario Instance.
-- Scenario ↔ Test Case: many-to-many (no one-to-one assumption).
+- Scenario ↔ Test Case: many-to-many (no one-to-one assumption); eventual validation relationships may be collective across multiple Test Cases.
 - Test Case 1 → 0..* Test Executions.
+- Three source KGs → integration → 1 versioned UKG.
+- UKG 1 → 0..* read-only validation queries → query findings.
+- Query findings → provisional evidence candidates; not automatically validation evidence.
 - Analysis Scope: exactly 1 target Process at 1 authoritative revision; 0..* supporting Processes; declared Scenario/Test sets; evidence.
 - Validation Claim subject: exactly 1 concrete Scenario; claim decomposition deferred.
 - Analytical Validation Relationship: 1 Scenario ↔ 1..* Test Cases, grounded in the target model and artifact state.
@@ -221,6 +268,9 @@ A persisted, user-facing Scenario–Test relationship owned and lifecycle-manage
 - Scenario = Test Case
 - Test Case = Test Execution
 - Analysis Signal = Validation Evidence
+- Graph connectivity / query result = Validation Evidence
+- Source KG = UKG
+- KG integration = co-locating artifact nodes under one version
 - Candidate Relationship = Analytical/validated relationship
 - Validation Claim = Validation Assessment
 - Analysis Result = External Validation Link
@@ -230,14 +280,18 @@ A persisted, user-facing Scenario–Test relationship owned and lifecycle-manage
 - MBTT = Traceability Gap or any missing test
 - Verification = Validation
 - Validated = absolute stakeholder correctness
+- Fixture mapping = discovered scientific relationship
 
 ## Unresolved/deferred domain questions
 
-- Validation Claim decomposition/cardinality per Scenario.
+- Final Model/Scenario/Test/UKG schemas and integration/alignment algorithms beyond explicit fixtures.
+- Query generation strategy and query catalogue.
+- Validation Claim decomposition/cardinality per Scenario; collective many-to-many evidence.
 - Evidence model, evidence-source selection across executions, and sufficiency criteria.
 - What makes a structural correspondence "defensible"; directionality/multiplicity of trace relations.
 - How partial representation/trace coverage is recorded as analytical context.
 - Precise relation between Analytical Validation Relationship and the Claim/Assessment pair.
+- Whether/how established validation relationships are materialised (UKG edges, results, or other).
 - Persisted status vocabulary; explanation structure.
 - Whether/how Requirements become traceable inputs later.
 - External link lifecycle and mutation authority.

@@ -1,6 +1,6 @@
 # Knowledge-Based Validation Service for Behavioral Requirements and Model-Based Tests
 
-Implementation prototype of a PhD thesis. This repository holds the thesis research documentation, the planned implementation of the **Knowledge-Based Validation Service**, and the empirical evaluation material. There is no application code yet; the project is in the research-design phase.
+Implementation prototype of a PhD thesis. This repository holds the thesis research documentation, the planned implementation of the **Knowledge-Based Validation Service**, and the empirical evaluation material. The Python skeleton and real Neo4j connectivity are implemented; the graph-oriented vertical slice is planned but not implemented (see `docs/vertical-slice-v0.md`).
 
 ## Research problem
 
@@ -52,7 +52,7 @@ The service must not access the subsystem's internal database, plugin internals,
 
 ### Internal thesis infrastructure
 
-The service's own **persisted UKG store** is internal infrastructure, not an external actor. Accessing it is expected; the persistence technology is still undecided (ADR-0001).
+The service's own **persisted UKG store** is internal infrastructure, not an external actor. Accessing it is expected; Neo4j is the accepted prototype persistence and query platform (ADR-0017, ADR-0021), while the final physical schema and versioning mechanics remain open.
 
 - direct access to the subsystem's internal store: **not allowed**;
 - access to the thesis service's own persisted UKG: **allowed and expected**.
@@ -75,8 +75,9 @@ The following are **not** external operational actors unless a later design deci
 
 In scope for the thesis service:
 
-- knowledge extraction from BPMN, behavioral scenarios, and tests;
-- integration into the persistent UKG with provenance;
+- knowledge extraction from BPMN, behavioral scenarios, and tests into three source knowledge graphs (Model KG, Scenario KG, Test KG);
+- knowledge graph integration into the persistent Unified Knowledge Graph (UKG) with provenance;
+- Cypher-based, version-isolated graph querying as the analytical mechanism for evidence discovery;
 - candidate Scenario–Test relationship discovery;
 - structural traceability analysis where relevant;
 - evidence-based semantic validation assessment;
@@ -168,7 +169,7 @@ This operational boundary is distinct from the **research evaluation workflow**:
 
 **Input is self-contained.** The subsystem sends the actual analysis inputs — the BPMN model representation, the relevant Gherkin behavioral specifications, the existing test-case definitions, and available relevant test/execution evidence. The service does not fetch these back from the subsystem.
 
-**Self-contained is not identity-free.** Every supplied artifact retains stable source identity so results can refer unambiguously to the exact Scenario, Test Case, BPMN artifact, and evidence item in the external subsystem. The future contract must be able to carry artifact identifier, artifact type, source-system identifier, version/revision, and possibly a content hash; the exact metadata schema is not yet defined.
+**Self-contained is not identity-free.** Every supplied artifact retains stable source identity so results can refer unambiguously to the exact Scenario, Test Case, BPMN artifact, and evidence item in the external subsystem. The future contract must be able to carry artifact identifier, artifact type, source-system identifier, and version/revision; the service computes an internal content hash for artifact-state integrity and UKG identity. The exact external metadata schema is not yet defined.
 
 **Output integration remains.** The subsystem consumes the analysis result to persist and/or present Scenario–Test validation information. For each behavioral scenario the result must be able to express:
 
@@ -182,31 +183,37 @@ The status vocabulary and evidence schema are deferred. Whether validation links
 
 ## High-level thesis processing concept
 
-Current established research direction (exact schemas and algorithms are not settled):
+Current established research direction (exact schemas, integration algorithms, and validation criteria are not settled):
 
 ```text
-BPMN Model                        -> BPMN Knowledge Graph
-Gherkin Behavioral Specifications -> Scenario Knowledge Graph
-Existing Test Cases + evidence    -> Test Knowledge Graph
-                                       |
-                    alignment / integration
-                                       v
-                        Unified Knowledge Graph (UKG)
-                                       |
-                retrieval / reasoning / evidence analysis
-                                       v
-                  Scenario–Test validation assessment
-                                       |
-                            explainable result
+BPMN and relevant models           -> Model Knowledge Graph
+Behavioral Gherkin specifications   -> Scenario Knowledge Graph
+Existing Test Cases + evidence      -> Test Knowledge Graph
+                                            |
+                              knowledge graph integration
+                                            v
+                         Unified Knowledge Graph (UKG)
+                                            |
+                     Cypher query generation/execution
+                                            v
+                                    query findings
+                                            |
+                        behavioural validation evidence discovery
+                                            v
+                              evidence sufficiency assessment
+                                            v
+                   Scenario–Test validation assessment -> explainable result
 ```
 
-The exact graph schemas, alignment algorithms, evidence model, query mechanism, and validation criteria remain open design questions.
+The three source KGs are logical graph representations; they may share one Neo4j instance and do not require separate services. The UKG is the integrated graph, not a collection of artifact snapshots. Cypher is the central analytical query technology; V0 uses a predefined manual query, while automatic or LLM-assisted generation is deferred. Query success, graph connectivity, or a non-empty result does not by itself establish validation evidence or a validation relationship.
+
+The final graph schemas, integration/alignment algorithms, evidence model, query-generation strategy, and validation criteria remain open design questions.
 
 ## Persistent UKG
 
-Persistence of the Unified Knowledge Graph is an established architectural requirement (see `docs/adr/0001-persist-the-unified-knowledge-graph.md`).
+Persistence of the Unified Knowledge Graph is an established architectural requirement (see `docs/adr/0001-persist-the-unified-knowledge-graph.md` and ADR-0021).
 
-The graph database, persistence technology, versioning approach, and update strategy are **not** selected. It is also **not** assumed that the three artifact-specific KGs must each be persisted independently.
+Neo4j is the accepted prototype persistence **and graph-query platform** (ADR-0017). The physical schema, exact versioning mechanics, and update strategy remain open. The three source KGs are logical representations; they do not require separate Neo4j instances. The UKG itself must be an integrated graph with explicit source-graph nodes/relationships and integration edges, not a JSON snapshot collection.
 
 ## UKG versioning
 
@@ -217,12 +224,14 @@ BPMN revision A + Scenario-set revision B + Test-set revision C + evidence revis
    -> UKG version N
 ```
 
-- If the same artifact revisions are analyzed again, a compatible UKG version may be reused.
-- If any relevant input revision changes, the service produces a new identifiable UKG version. The previous version remains distinguishable so earlier results stay traceable to the knowledge state they were computed against.
+- If the same artifact content state and the same UKG construction version are analyzed again, a compatible UKG version may be reused.
+- Any changed relevant input revision **or content hash**, or any change to extraction/schema/integration behaviour, produces a new identifiable UKG version. The previous version remains distinguishable so earlier results stay traceable to the knowledge state they were computed against.
+- Same external ID + revision with different content creates a distinct internal UKG state and a revision/content integrity diagnostic; it is never silently reused (ADR-0022).
+- The UKG construction version is separate from the analysis method/query version. Query or assessment-method changes do not rebuild the UKG; results record analysis-method provenance.
 - Semantically: **changed artifact state -> new UKG version**. Incremental extraction/update may later be used as an implementation optimization, but incremental graph mutation is **not** the semantic model.
-- An analysis result is traceable to the source artifact identities/revisions, the exact UKG version used, and the specific analysis run/result.
+- An analysis result is traceable to the source artifact identities/revisions, content hashes, the exact UKG version, the analysis method, and the specific analysis run/result.
 
-These are distinct concepts: **Artifact Version ≠ UKG Version ≠ Analysis Run / Analysis Result** (e.g. BPMN r7 + Scenario-set r12 + Test-set r20 -> UKG v31 -> run 108; a later run may reuse UKG v31).
+These are distinct concepts: **Artifact Version ≠ Artifact Content State ≠ UKG Construction Version ≠ UKG Version ≠ Analysis Method Version ≠ Analysis Run / Analysis Result** (e.g. BPMN r7 + Scenario-set r12 + Test-set r20 -> UKG v31 -> run 108; a later run may reuse UKG v31 while the artifact state and construction version are unchanged).
 
 Not yet decided: physical snapshot vs delta storage; graph-database versioning mechanism; retention/deletion of historical versions; whether artifact-specific KGs are versioned/persisted independently; whether new UKG construction is physically full or incremental; analysis-result caching.
 
@@ -244,18 +253,21 @@ The service preserves and echoes these identifiers; it does not mint replacement
 **The thesis service owns internal analysis identity** and mints:
 
 - UKG version identifiers;
-- analysis run identifiers.
+- analysis run identifiers;
+- internal artifact content hashes and the UKG construction version (not replacements for external identity);
+- analysis method/query provenance recorded in results.
 
 Every analysis result is traceable across both identity domains:
 
 ```text
 external scope/artifact identities + revisions
-  -> UKG version -> analysis run -> analysis result
+  + internal content hashes + UKG construction version
+  -> UKG version -> analysis method version -> analysis run -> analysis result
 ```
 
 Example: scope S, process P r5, scenario SC-12 r3, test TC-41 r8 -> UKG v31 -> run 108; the result preserves all references.
 
-Keep distinct: **Request/Correlation Identifier ≠ Analysis Run Identifier ≠ UKG Version Identifier**. A transport-level request/correlation identifier supplied by the subsystem may be echoed but is not the analysis run id. A future internal content fingerprint may support deduplication or reproducibility but must never replace subsystem-owned artifact identity. Identifier formats, UUID schemes, database keys, and hash algorithms are not defined.
+Keep distinct: **Request/Correlation Identifier ≠ Analysis Run Identifier ≠ UKG Version Identifier**. A transport-level request/correlation identifier supplied by the subsystem may be echoed but is not the analysis run id. Internal content fingerprints support integrity and UKG reuse but never replace subsystem-owned artifact identity. Identifier formats, UUID schemes, database keys, and hash algorithms remain implementation details (ADR-0022).
 
 ## Concurrency, retry, and determinism
 
@@ -281,7 +293,7 @@ Completed Analysis Results are **first-class persistent research state** of the 
 artifact identities + revisions -> UKG version -> analysis run -> immutable result
 ```
 
-A persisted result is traceable to the Analysis Scope; the relevant process, scenario, test case, and evidence identities; their revisions; the UKG version; and the analysis run.
+A persisted result is traceable to the Analysis Scope; the relevant process, scenario, test case, and evidence identities; their revisions and internal content hashes; the UKG version and UKG construction version; the analysis method/query version; and the analysis run.
 
 **Analysis Result ≠ external Scenario–Test validation link.** The service owns the history of analytical results; the external subsystem continues to own user-facing link persistence, presentation, and any externally managed link lifecycle. Retaining results does not transfer link ownership.
 
@@ -293,7 +305,7 @@ Not yet decided: physical result storage, retention duration, deletion/archival,
 
 ## Primary analytical goal
 
-For each behavioral scenario, determine which existing test case, or combination of test cases, provides relevant and sufficient evidence for validating that scenario.
+For each behavioral scenario, determine which existing test case, or combination of test cases, provides relevant and sufficient evidence for validating that scenario. The eventual validation relationships are many-to-many and may require collective evidence from multiple Test Cases; V0 does not establish them.
 
 The following must **not** automatically be treated as proof of semantic validation:
 
@@ -302,7 +314,8 @@ The following must **not** automatically be treated as proof of semantic validat
 - graph connectivity;
 - semantic similarity;
 - LLM output;
-- a query result.
+- a query result or query finding;
+- an externally supplied execution observation.
 
 ## Validation links
 
@@ -328,16 +341,16 @@ Communication between the thesis service and the external subsystem occurs throu
 ## Important open questions
 
 - Exact BDD domain model.
-- Graph schemas for the three artifact-specific graphs.
-- Graph alignment/integration strategy.
-- Evidence model and semantic validation criteria.
-- UKG persistence technology.
-- Graph querying/reasoning strategy.
-- Possible use of Cypher.
-- Possible LLM-assisted query generation.
-- GraphRAG.
+- Final Model KG, Scenario KG, Test KG, and UKG schemas/provenance graph.
+- Knowledge graph integration/alignment strategy beyond explicit fixtures.
+- Evidence model, semantic validation criteria, and sufficiency rules.
+- Cypher query-generation strategy (predefined/manual now; automatic or LLM-assisted later).
+- Physical UKG versioning/isolation mechanics, retention, and caching.
+- Analysis method/version registration and comparison.
+- Whether and how established validation relationships are materialised.
+- GraphRAG/embeddings and other reasoning extensions.
 - Semantic-link lifecycle.
-- Versioning and artifact consistency.
+- Multi-process/composite analysis and artifact consistency.
 - Evaluation methodology.
 
 ## Repository guide
@@ -345,6 +358,7 @@ Communication between the thesis service and the external subsystem occurs throu
 | Path | Purpose |
 | --- | --- |
 | `CONTEXT.md` | Project context and established terminology |
+| `docs/vertical-slice-v0.md` | Approved graph-oriented first vertical-slice plan (not implemented) |
 | `docs/prototype-architecture-baseline.md` | Accepted prototype architecture for the first implementation slice |
 | `AGENTS.md` | Working rules for AI sessions, incl. research/source policy |
 | `docs/adr/` | Accepted architectural decisions |
@@ -386,6 +400,8 @@ python -m pytest -m integration         # requires the Docker Neo4j instance
 ruff check .
 ```
 
+A skipped integration suite is **not** full acceptance. Integration tests only count when they actually run against Neo4j; report skips explicitly.
+
 Neo4j Browser is available at `http://localhost:7474`; Bolt listens on
 `localhost:7687`. Data is kept in the `neo4j_data` Docker volume.
 
@@ -397,8 +413,9 @@ Restart the local stack and verify connectivity (stop first if already running):
 ```
 
 There is no application entrypoint yet; `run.bat` starts the service stack and
-reports that fact. Once `validation_service/__main__.py` exists, the same script
-starts the application after the services are healthy.
+reports that fact. The graph-oriented vertical slice is approved but not implemented;
+see `docs/vertical-slice-v0.md`. Once `validation_service/__main__.py` exists, the
+same script starts the application after the services are healthy.
 
 **Neo4j password note:** `NEO4J_PASSWORD` is applied only when the data volume is
 first initialized. Changing `.env` later leaves the old password in the volume,

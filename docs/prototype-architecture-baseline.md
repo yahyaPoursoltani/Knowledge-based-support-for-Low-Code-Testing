@@ -1,25 +1,40 @@
 # Prototype Architectural Baseline
 
-- **Status:** Accepted — implementation may begin after review
-- **Date:** 2026-10-27
+- **Status:** Accepted — Step 0 documentation updated for the approved graph-oriented vertical slice; implementation not started
+- **Date:** 2026-12-01
 - **Scope:** Minimum architecture for the repository skeleton and first runnable vertical slice. Detailed graph schemas, algorithms, API contracts, and evaluation design remain deferred.
+- **Related:** ADR-0021 (integrated source KGs / UKG-centric evidence), ADR-0022 (content integrity and construction identity), `docs/vertical-slice-v0.md`
 
 ## Architecture style
 
 One deployable **Knowledge-Based Validation Service**: a modular monolith using lightweight **Ports-and-Adapters**.
+
+The analytical pipeline is graph-centred:
+
+```text
+BPMN/other models -> Model KG \
+Scenarios         -> Scenario KG -> integration -> UKG (Neo4j)
+Tests             -> Test KG   /                    |
+                                                    v
+                         Cypher query (read-only, version-isolated)
+                                                    v
+                                  findings -> provisional evidence candidates
+                                                    v
+                                       analysis stages / assessment
+```
 
 ```text
 Inbound adapters (REST, CLI, future)
         |
         v
 Application core / orchestrator
-   |          |            |
-analysis   repository   AI/other
-  ports       ports       ports
-   |          |            |
-   +----------+------------+
+   |          |            |            |
+stage      persistence  integration   graph-query
+ports         ports        port          port
+   |          |            |            |
+   +----------+------------+------------+
         |
-Infrastructure adapters (Neo4j, parsers, filesystem, future LLM)
+Infrastructure adapters (Neo4j graph/run/result/query, parsers, filesystem, future LLM)
 ```
 
 No microservices, queues, event buses, CQRS, distributed transactions, unit-of-work, generic repository frameworks, DI frameworks, or plugin systems. Composition is plain Python in `bootstrap.py`.
@@ -87,15 +102,19 @@ Distribution name `knowledge-validation-service`; import package `validation_ser
 
 **Note:** the earlier draft included a top-level `persistence/` directory. Q7 supersedes it: outbound persistence ports live in `application/ports/`, and Neo4j adapters live in `infrastructure/neo4j/`.
 
+The approved graph-oriented slice adds (not yet implemented): `domain/graph.py`, source-graph construction in `ingestion/`/`infrastructure/parsers/`, `analysis/fixture_integration.py`, `infrastructure/neo4j/validation_queries.py`, and the corresponding tests. See `docs/vertical-slice-v0.md`.
+
+The tree above is indicative of the Step 1 skeleton. Most packages currently contain only `__init__.py`; `docs/vertical-slice-v0.md` is authoritative for the approved new file inventory.
+
 ## Module responsibilities and dependency rules
 
 | Module | Responsibility | May depend on |
 | --- | --- | --- |
-| `domain/` | Pure domain models/concepts; no FastAPI, Neo4j, parsing libraries, filesystem, SDKs, or transport concerns. | standard library only |
-| `application/` | Orchestrator, Analysis Request/Result, outbound ports (UKG, run/result, stages, AI). Ports live close to the capability that owns them. | `domain` |
-| `ingestion/` | Source-independent normalization and parser contracts (Protocols) for BPMN/Gherkin/Test. No source-specific logic (no Camunda, no dataset). | `domain` |
-| `analysis/` | Placeholder implementations of the three stages. | `domain`, `application` ports |
-| `infrastructure/` | Neo4j adapters, concrete parsers, filesystem/dataset adapter, config, future LLM/embedding/REST adapters. | `application`, `ingestion`, third-party SDKs |
+| `domain/` | Pure domain models/concepts, including artifact provenance, source graph/UKG records, query findings, and analysis records; no FastAPI, Neo4j, parsing libraries, filesystem, SDKs, or transport concerns. | standard library only |
+| `application/` | Orchestrator, Analysis Request/Result, outbound ports (UKG, run/result, integration, graph query, stages, AI); request validation, identity/state keys. | `domain` |
+| `ingestion/` | Source-independent normalization and parser contracts (Protocols) for BPMN/Gherkin/Test; produces source graph fragments. No source-specific logic (no Camunda, no dataset). | `domain` |
+| `analysis/` | Explicit fixture integration, stage implementations, query-driven structural findings and evidence derivation. | `domain`, `application` ports |
+| `infrastructure/` | Neo4j UKG graph/run/result/query adapters, concrete parsers, filesystem/dataset adapter, config, future LLM/embedding/REST adapters. | `application`, `ingestion`, third-party SDKs |
 | `bootstrap.py` | **Outermost composition root.** Constructs and wires the orchestrator, Neo4j repositories, parsers, stages, and future adapters. Wiring only: no business logic. | `application`, `ingestion`, `analysis`, `infrastructure` |
 | `api/` | REST inbound adapter: HTTP, request/response models, error mapping. Wired by bootstrap, not constructing infrastructure itself. | `application`, `bootstrap` (wiring only) |
 | `cli/` | CLI/file inbound adapter: read samples, translate to the same command, invoke, print. Wired by bootstrap. | `application`, `bootstrap` (wiring only) |
@@ -137,47 +156,58 @@ Transport adapter != artifact native representation != normalized internal repre
 - All sources converge on one Analysis Request and shared normalization; the core is source-independent.
 - The service remains independently executable without the Camunda subsystem.
 
-## Persistence
+## Persistence and graph querying
 
 Two narrow ports, both implemented on the **same Neo4j instance** in the first slice:
 
 1. **UKG Version Repository**;
 2. **Analysis Run / Result Repository**.
 
+Neo4j is both the persistence technology and the graph-query platform. A third narrow port, **Validation Query Gateway**, exposes analytical query intent; the concrete Cypher adapter remains in infrastructure. Query findings are returned as domain records, never as Neo4j driver objects. Querying is a shared analytical capability (ADR-0021), not exclusive to one stage.
+
 Using one instance is a prototype simplification, not a conceptual merge. UKG knowledge state != Analysis Run/Result history, and result records do not become UKG schema merely by sharing the database.
 
 Rules:
 
-- UKG state required by a completed result exists before the result is persisted.
-- Failed runs persist run/failure metadata only; never an incomplete semantic result.
-- Results are immutable; applicability is bound to the exact artifact state. Changed relevant state -> new UKG version -> new run -> new result; old results remain historical.
+- The UKG is an explicit integrated graph (source graph nodes/relationships plus integration edges), not a JSON snapshot collection. The V0 placement-holder schema is temporary.
+- UKG version and full graph contents are written in **one transaction**; partial UKGs are prohibited.
+- Result creation and run completion occur in **one transaction**; failed runs persist failure metadata only.
+- Every validation query is anchored to exactly one UKG version; nodes/relationships are version-local and not shared across versions.
+- UKG reuse identity includes artifact content hashes, the UKG construction version, and extraction/schema/integration versions (ADR-0022). Query/analysis-method changes do not rebuild the UKG.
+- Results are immutable; applicability is bound to the exact artifact/knowledge state. Changed relevant state -> new UKG version -> new run -> new result; old results remain historical.
+- No generic CRUD, ORM, unit-of-work, generic query engine, or distributed transaction.
 - No SQLite, filesystem JSON, or in-memory result persistence on the primary first-slice path.
-- No real graph schema yet; only the minimum representation needed to prove persistence.
+- The final graph schema remains deferred; the first slice uses only the minimum graph needed to cross-query the three source representations.
 
 ## Orchestration (first slice)
 
 ```text
 start service
   -> receive (REST) or construct (CLI) Analysis Request
-  -> validate minimum request structure
-  -> create Analysis Run
-  -> minimal artifact ingestion
-  -> minimal internal representations
-  -> construct minimal UKG state
-  -> persist/retrieve through Neo4j
-  -> Candidate Discovery -> Structural Traceability -> Validation Assessment (placeholders)
-  -> produce structured Analysis Result
-  -> persist completed result
-  -> return/display result
+  -> validate request, identities, content hashes
+  -> parse target BPMN (fatal if unusable); create Analysis Run
+  -> normalize scenarios/tests/evidence -> Model KG + Scenario KG + Test KG + diagnostics
+  -> explicit fixture integration -> UKG graph
+  -> atomically find-or-create UKG version in Neo4j
+  -> attach UKG version to run
+  -> Candidate Discovery (empty placeholder)
+  -> Structural Traceability:
+       execute one predefined read-only Cypher query on the exact UKG version
+       -> query findings + provenance -> provisional evidence candidates
+  -> Validation Assessment: not_assessed where evidence/reasoning is absent
+  -> atomically persist immutable result + complete run
+  -> return/display run and result
 ```
 
-Synchronous request/response (ADR-0008). The three stages are extension seams, not algorithms; placeholders must be explicit and must not masquerade as real validation. The Target BPMN Process remains essential analytical context.
+Synchronous request/response (ADR-0008). Graph construction/integration precede the three accepted stages. Querying is a shared analytical capability; in V0 only Structural Traceability consumes it (ADR-0021). The three stages are extension seams, not algorithms; placeholders must be explicit and must not masquerade as real validation. The Target BPMN Process remains essential analytical context.
 
 ## Extension points
 
-- AI/LLM port -> provider adapter; provider, model, prompt, and stage assignment are deferred.
+- AI/LLM extraction and query assistance behind explicit ports; provider/model/prompt deferred.
 - Embedding/vector port reserved on the same principle.
 - Parser ports for BPMN/Gherkin/Test formats.
+- Future integration/alignment strategies behind the integration port; V0 fixture is replaceable.
+- Automatic Cypher generation/query catalogue behind the query gateway; V0 query is predefined.
 - Filesystem/dataset adapter with configurable root.
 - External REST clients as adapters.
 - Future graph/database technology behind the persistence ports.
@@ -194,17 +224,20 @@ Synchronous request/response (ADR-0008). The three stages are extension seams, n
 
 1. `python -m venv .venv`, `pip install -e .` succeeds; `from validation_service...` works in tests, CLI, and notebooks.
 2. `docker compose up -d` starts Neo4j; the service connects using values from `.env` (no hard-coded credentials/paths).
-3. `pytest` runs unit tests without Neo4j; documented integration test runs against the Docker instance; `ruff check` passes.
+3. `pytest` runs unit tests without Neo4j; documented integration tests run against the Docker instance; `ruff check` passes.
 4. REST `POST` accepts a minimal self-contained Analysis Request (target BPMN XML, Gherkin source, Test JSON, identities/revisions, optional evidence) and returns one structured response.
-5. The run mints an Analysis Run id and a UKG version id; the UKG state is persisted in Neo4j and retrieved again.
-6. The three stages are invoked in order; the result is clearly a placeholder (unresolved/insufficient), not a fake validation.
-7. The completed result is persisted immutably and is addressable by run id; the response echoes external identities/revisions plus the minted UKG version and run id.
-8. Repeating the request with unchanged artifact revisions may reuse the compatible UKG version but creates a new run; changing any relevant revision creates a new UKG version and leaves prior results intact.
-9. The CLI builds the same Analysis Request from `data/sample/`, invokes the same application service, and prints the result without duplicated core logic.
-10. An invalid/unusable request fails explicitly as an Input Failure with no result persisted; failed execution, if triggered, persists run/failure metadata only.
-11. Core modules import no FastAPI, Neo4j, parser-library, filesystem APIs, `bootstrap`, or `infrastructure` (verified by a focused architecture test or review); `bootstrap.py` contains wiring only.
-12. No real KG schema, alignment, similarity, scoring, or evidence-sufficiency logic is implemented in this slice.
+5. The three artifact families have actual source-graph node/relationship representations with provenance.
+6. Explicit fixture integration produces a UKG with cross-source relationships; the UKG version and full graph are persisted and retrieved atomically from Neo4j.
+7. One predefined, parameterized, read-only Cypher query traverses Scenario → Model → Test/Assertion within exactly the intended UKG version; findings carry external artifact IDs/revisions and mapping basis.
+8. Positive and negative query fixtures show that changing/removing a mapping or assertion changes findings, without asserting absence, Traceability Gap, insufficiency, MBTT, or validation.
+9. Candidate Discovery remains empty; Structural Traceability records provisional fixture-based findings; Validation Assessment is `not_assessed` where the required science is absent.
+10. The run mints a run id and UKG version id; the completed result is persisted immutably and addressable by run id; the response echoes external identities/revisions plus the minted ids.
+11. Repeating the request with the same content and construction version may reuse the compatible UKG version but creates a new run; changing content/revision/construction version creates a new UKG version and leaves prior results intact.
+12. The CLI builds the same Analysis Request from `data/sample/`, invokes the same application service, and prints the result without duplicated core logic.
+13. An invalid/unusable request fails explicitly as an Input Failure with no result persisted; failed execution, if triggered, persists run/failure metadata only.
+14. Core modules import no FastAPI, Neo4j, Cypher, parser-library, filesystem APIs, `bootstrap`, or `infrastructure`; `bootstrap.py` contains wiring only.
+15. No final ontology, automatic alignment, automatic Cypher generation, LLM integration, evidence-sufficiency logic, or `VALIDATES` materialisation is introduced.
 
 ## Deferred
 
-Detailed BPMN/Scenario/Test/UKG schemas and provenance graph; Cypher; merge algorithms; embeddings/vector indexes; GraphRAG; LLM prompting/Cypher/agents; similarity and evidence-sufficiency algorithms; scoring; final assessment vocabulary; detailed REST contract and Camunda/CPT JSON version; evaluation harness/data scanning; ground truth; deployment beyond local Docker; result lifecycle labels; configuration-library choice.
+Final Model/Scenario/Test/UKG schemas and provenance graph; integration/alignment algorithms beyond fixtures; automatic Cypher generation/query catalogue; LLM extraction/Cypher/agents; embeddings/vector indexes; GraphRAG; similarity and evidence-sufficiency algorithms; scoring; final assessment vocabulary and validation-relationship materialisation; detailed REST contract and Camunda/CPT JSON version; evaluation harness/data scanning; ground truth; deployment beyond local Docker; result lifecycle labels; configuration-library choice.

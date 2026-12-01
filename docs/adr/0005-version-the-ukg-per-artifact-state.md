@@ -1,6 +1,6 @@
 # ADR-0005: Version the UKG per analysis-unit artifact state
 
-- **Status:** Accepted
+- **Status:** Accepted (extended by ADR-0022: UKG construction-state identity also includes artifact content hashes and the UKG construction version)
 - **Date:** 2026-10-26
 - **Scope:** Knowledge-Based Validation Service (thesis implementation)
 

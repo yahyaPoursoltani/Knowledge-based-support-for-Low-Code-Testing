@@ -1,6 +1,6 @@
 # ADR-0017: Real Neo4j persistence from the first slice, via two narrow ports
 
-- **Status:** Accepted
+- **Status:** Accepted (Neo4j's graph-query role and the graph-level UKG requirement are clarified by ADR-0021; the "minimum representation" is a real source-graph/integration graph, not a snapshot blob)
 - **Date:** 2026-10-27
 - **Scope:** Prototype persistence
 
