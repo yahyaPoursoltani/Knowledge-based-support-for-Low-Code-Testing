@@ -59,7 +59,7 @@ def main() -> None:
             kind=ArtifactKind.BPMN,
             artifact_id="loan-bpmn",
             revision="r1",
-            content=_read("bpmn.xml"),
+            content=_read("loan-approval.bpmn"),
         ),
         scenarios=(
             RawArtifact(

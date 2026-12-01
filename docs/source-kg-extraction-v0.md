@@ -146,6 +146,19 @@ Original BPMN element/flow IDs, Test local step/assertion IDs, and observation I
 - **C4:** deterministic graph-element identities prevent step/assertion/model collisions across artifacts, revisions, and kinds.
 - **C5:** whitespace-only required scope/target/artifact identities and revisions are rejected; raw content is never trimmed before hashing.
 
+## Demo
+
+`scripts/demo_source_kg.py` loads the sample artifacts from
+`data/sample/loan-approval/`:
+
+- `loan-approval.bpmn` — BPMN XML with standard BPMN DI for bpmn.io/Camunda Modeler;
+- `scenario.feature`;
+- `test-case.json`;
+- `execution-observation.json`.
+
+The BPMN DI is presentation metadata only; the parser extracts direct process
+flow elements and sequence flows, not diagram shapes/edges.
+
 ## Known limitations
 
 - No UKG, integration mappings, Cypher, persistence, orchestration, CLI, or REST.

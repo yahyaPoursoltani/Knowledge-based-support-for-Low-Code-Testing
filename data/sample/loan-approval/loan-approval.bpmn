@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  id="definitions-loan-approval"
+                  targetNamespace="http://bpmn.io/schema/bpmn"
+                  exporter="bpmn-js"
+                  exporterVersion="18.0.0">
+  <bpmn:process id="xml-loan-process" name="Loan approval" isExecutable="true">
+    <bpmn:startEvent id="start" name="Application received">
+      <bpmn:outgoing>flow-start-check</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="check-eligibility" name="Check eligibility">
+      <bpmn:incoming>flow-start-check</bpmn:incoming>
+      <bpmn:outgoing>flow-check-gateway</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="eligibility-gateway" name="Eligible?">
+      <bpmn:incoming>flow-check-gateway</bpmn:incoming>
+      <bpmn:outgoing>flow-approved</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="approved" name="Approved">
+      <bpmn:incoming>flow-approved</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="flow-start-check"
+                       sourceRef="start"
+                       targetRef="check-eligibility"/>
+    <bpmn:sequenceFlow id="flow-check-gateway"
+                       sourceRef="check-eligibility"
+                       targetRef="eligibility-gateway"/>
+    <bpmn:sequenceFlow id="flow-approved"
+                       sourceRef="eligibility-gateway"
+                       targetRef="approved">
+      <bpmn:conditionExpression>eligible == true</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+  </bpmn:process>
+
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="xml-loan-process">
+      <bpmndi:BPMNShape id="start_di" bpmnElement="start">
+        <dc:Bounds x="152" y="182" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="check-eligibility_di" bpmnElement="check-eligibility">
+        <dc:Bounds x="220" y="160" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="eligibility-gateway_di" bpmnElement="eligibility-gateway">
+        <dc:Bounds x="360" y="175" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="approved_di" bpmnElement="approved">
+        <dc:Bounds x="452" y="182" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNEdge id="flow-start-check_di" bpmnElement="flow-start-check">
+        <di:waypoint x="188" y="200"/>
+        <di:waypoint x="220" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-check-gateway_di" bpmnElement="flow-check-gateway">
+        <di:waypoint x="320" y="200"/>
+        <di:waypoint x="360" y="200"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-approved_di" bpmnElement="flow-approved">
+        <di:waypoint x="410" y="200"/>
+        <di:waypoint x="452" y="200"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
