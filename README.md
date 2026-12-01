@@ -1,6 +1,6 @@
 # Knowledge-Based Validation Service for Behavioral Requirements and Model-Based Tests
 
-Implementation prototype of a PhD thesis. This repository holds the thesis research documentation, the planned implementation of the **Knowledge-Based Validation Service**, and the empirical evaluation material. The Python skeleton and real Neo4j connectivity are implemented; the graph-oriented vertical slice is planned but not implemented (see `docs/vertical-slice-v0.md`).
+Implementation prototype of a PhD thesis. This repository holds the thesis research documentation, the planned implementation of the **Knowledge-Based Validation Service**, and the empirical evaluation material. Step 1 domain records, the Analysis Request contract, and UKG state identity are implemented; graph extraction, integration, query execution, and the executable slice are not.
 
 ## Research problem
 
@@ -358,7 +358,7 @@ Communication between the thesis service and the external subsystem occurs throu
 | Path | Purpose |
 | --- | --- |
 | `CONTEXT.md` | Project context and established terminology |
-| `docs/vertical-slice-v0.md` | Approved graph-oriented first vertical-slice plan (not implemented) |
+| `docs/vertical-slice-v0.md` | Graph-oriented vertical-slice plan; Step 1 domain/contracts implemented, Steps 2–7 not implemented |
 | `docs/prototype-architecture-baseline.md` | Accepted prototype architecture for the first implementation slice |
 | `AGENTS.md` | Working rules for AI sessions, incl. research/source policy |
 | `docs/adr/` | Accepted architectural decisions |
@@ -366,7 +366,7 @@ Communication between the thesis service and the external subsystem occurs throu
 | `Study Resources/` | Reference library (knowledge and design input) |
 | `Dataset/` | Empirical evaluation material (not a design authority) |
 
-## Local development (Step 1)
+## Local development
 
 PowerShell from the repository root:
 
@@ -413,9 +413,10 @@ Restart the local stack and verify connectivity (stop first if already running):
 ```
 
 There is no application entrypoint yet; `run.bat` starts the service stack and
-reports that fact. The graph-oriented vertical slice is approved but not implemented;
-see `docs/vertical-slice-v0.md`. Once `validation_service/__main__.py` exists, the
-same script starts the application after the services are healthy.
+reports that fact. Step 1 domain/request/state-key contracts are implemented, but
+the executable graph-oriented slice (Steps 2–7) is not; see `docs/vertical-slice-v0.md`.
+Once `validation_service/__main__.py` exists, the same script starts the application
+after the services are healthy.
 
 **Neo4j password note:** `NEO4J_PASSWORD` is applied only when the data volume is
 first initialized. Changing `.env` later leaves the old password in the volume,

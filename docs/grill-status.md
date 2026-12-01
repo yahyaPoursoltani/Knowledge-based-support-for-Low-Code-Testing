@@ -1,7 +1,7 @@
 # Grill Checkpoint — Scope & System Boundary
 
 - **Updated:** 2026-12-01
-- **Status:** concluded — Scope & System Boundary (Q1–Q11 answered); Step 0 documentation for the graph-oriented vertical slice is complete. No graph/query/vertical-slice code is implemented.
+- **Status:** concluded — Scope & System Boundary (Q1–Q11 answered); Step 0 documentation and Step 1 domain/request/state-key implementation are complete. No graph extraction, integration, query, orchestration, CLI, or REST code exists.
 - **Purpose:** durable state so a later session can resume without rereading the conversation. Sources of truth remain `README.md`, `CONTEXT.md`, `docs/vertical-slice-v0.md`, and `docs/adr/`.
 
 ## Confirmed decisions
@@ -51,5 +51,6 @@ Analysis Scope, Owning Process, Analysis Request, Analysis Result, Artifact Iden
 - HEAD `9152138` (`init in github.`) includes the documentation baseline, Step 1 skeleton, and connectivity tests. Step 0 graph-slice documentation changes are uncommitted.
 - Domain Concepts & Ubiquitous Language Grill is closed; see `docs/domain-concepts-summary.md` and ADR-0012–0015.
 - Prototype Architectural Baseline Grill is closed; see `docs/prototype-architecture-baseline.md` and ADR-0016–0020.
-- Graph-oriented vertical-slice Step 0 is complete; see `docs/vertical-slice-v0.md` and ADR-0021–0022. Skeleton code exists; graph/query/orchestrator code does not.
+- Graph-oriented vertical-slice Step 0 is complete; see `docs/vertical-slice-v0.md` and ADR-0021–0022.
+- Step 1 is complete: domain artifact/graph/analysis records; parse-free Analysis Request validation; deterministic content hashing and UKG state identity. Graph extraction, fixture integration, Neo4j graph/query persistence, orchestration, CLI, and REST remain unimplemented.
 - `Dataset/` and research-library binaries are git-ignored; `resource-structure.txt` is now tracked (stale UTF-16 inventory).

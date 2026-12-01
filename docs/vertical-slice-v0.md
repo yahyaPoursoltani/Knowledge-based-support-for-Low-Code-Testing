@@ -1,6 +1,6 @@
 # Vertical Slice V0 — Graph-Oriented Plan
 
-- **Status:** Approved implementation plan (Step 0 documentation). Not implemented.
+- **Status:** Approved implementation plan. Step 1 (domain records, request contract, validation, UKG state identity) is implemented; Steps 2–7 are not implemented.
 - **Date:** 2026-12-01
 - **Authority:** ADR-0021, ADR-0022, ADR-0005, ADR-0009, ADR-0017, ADR-0019, ADR-0012, ADR-0014
 - **Scope:** First executable graph-oriented vertical slice only. No final ontology, validation algorithm, or established validation relationship.
@@ -20,7 +20,9 @@ UKG -> Cypher query execution -> query findings
 
 The UKG is explicit, integrated, versioned graph state. It is not a snapshot collection. Graph querying is an analytical capability shared across future stages; V0 uses it only inside Structural Traceability, but that is not a permanent assignment.
 
-## Implemented in this slice
+## Planned implementation scope
+
+Step 1 currently implements only domain records, the Analysis Request contract, parse-free request validation, and UKG content/state identity. Step 1 does **not** implement graph extraction, source-graph construction, fixture integration, graph query execution, Neo4j persistence, orchestration, CLI, or REST. The items below describe the complete planned slice (Steps 2–7).
 
 1. One self-contained Analysis Request: BPMN XML, per-scenario Gherkin snippets, Test JSON, optional execution observations, external identities/revisions, content hashes.
 2. Minimal deterministic extraction into three source graph representations with provenance.
@@ -159,6 +161,13 @@ The query uses the declared direction `(:TestCase)-[:HAS_STEP]->(:TestStep)`, re
 **Demonstrates:** a real cross-source traversal inside one UKG version, with model elements, assertion IDs, and mapping provenance.  
 **Does not demonstrate:** that the assertion or test validates the scenario, execution success/failure, evidence sufficiency, absence when there are no rows, or any `VALIDATES` relationship.
 
+## Step 4 query-implementation follow-ups
+
+The representative query is illustrative only. During Step 4:
+
+- Distinguish supplied assertion IDs from assertions actually matched through a `CHECKS` relationship to the modeled outcome. The current `OPTIONAL MATCH` can return assertion IDs even when `CHECKS` is absent.
+- Return all integration mapping provenance needed to trace every finding, not only a partial `mapping_ids` collection.
+
 ## Version isolation
 
 - Every UKG graph node/relationship is version-local; nodes are not shared across versions.
@@ -178,7 +187,7 @@ external artifact identity/revision
 != Analysis Run ID
 ```
 
-- UKG state key includes scope/target, sorted artifact `{kind, id, revision, content_hash}`, and `ukg_construction_version` (extraction, graph schema placement, integration mappings).
+- UKG state key includes scope identity, target external process identity **and revision**, sorted artifact `{kind, id, revision, content_hash}`, graph-affecting execution observations, and `ukg_construction_version` (extraction, graph schema placement, integration mappings).
 - Same content + construction version may reuse a UKG; content or construction changes create a new UKG.
 - Query/analysis-method changes do not rebuild the UKG; results record `analysis_method_version` / query provenance.
 - Same external ID + revision with different content creates a distinct UKG state and a revision/content integrity diagnostic (ADR-0022).
@@ -203,7 +212,7 @@ Dependency direction remains `domain <- application/ingestion <- analysis/infras
 
 ## Incremental implementation steps
 
-1. Domain graph/artifact/analysis records; request validation; state key including content hash + construction version. Unit tests only.
+1. Domain graph/artifact/analysis records; request validation; state key including content hash + construction version. Unit tests only. **Step 1: implemented; no extraction/integration/query.**
 2. Deterministic parsers → three source graphs + artifact processing records/diagnostics. Unit tests.
 3. Fixture integration → UKG graph; fake query/stages; orchestrator, evidence candidates, stage order, no scientific claims. Unit tests.
 4. Neo4j graph/query/run-result adapters with transactions/constraints/version isolation. Integration tests.

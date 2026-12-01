@@ -1,8 +1,8 @@
 # AGENTS.md
 
 ## Current state
-- Step 1 skeleton is complete: `src/validation_service` package, editable install, Neo4j connectivity adapter, unit + integration tests.
-- Step 0 documentation is complete for the approved graph-oriented vertical slice: three source KGs → integration → UKG → Cypher query findings → provisional evidence → stages. No graph/query/orchestrator code is implemented yet.
+- Step 1 is complete: `domain/` artifact/graph/analysis records; `application/request.py` request contract + parse-free validation; `application/ukg_identity.py` content hashing and UKG state key. Unit tests cover these.
+- Step 1 does **not** implement artifact parsing, source-graph extraction, fixture integration, Neo4j graph/query code, orchestration, CLI, REST, or evidence/validation logic. Steps 2–7 remain unimplemented.
 - Follow `docs/vertical-slice-v0.md`, `docs/prototype-architecture-baseline.md`, and ADR-0021/0022 (with ADR-0001–0020). Do not add a final ontology, automatic alignment/Cypher generation, LLM code, or validation conclusions before the relevant implementation/design step.
 - Commands below are verified; use `.venv` and never invent alternatives.
 
@@ -89,12 +89,12 @@ Integration tests require `docker compose up -d` and exported `NEO4J_URI`, `NEO4
 Python `src/` layout with the accepted modular layers:
 
 - `src/validation_service/` — package root:
-  - `domain/` pure models; `application/` orchestrator + `ports/`; `ingestion/` contracts/normalization; `analysis/` stage placeholders; `infrastructure/` Neo4j + config; `api/` and `cli/` inbound placeholders.
+  - `domain/` pure models (`artifacts.py`, `graph.py`, `analysis.py`); `application/` request/validation + UKG identity + `ports/`; `ingestion/` contracts/normalization placeholders; `analysis/` stage placeholders; `infrastructure/` Neo4j connectivity + config; `api/` and `cli/` inbound placeholders.
   - `bootstrap.py` — only composition root; imports infrastructure, never imported by core.
 - `tests/unit/`, `tests/integration/`, `tests/fixtures/`.
 - `data/sample/` — small development fixtures only. `Dataset/` and `Study Resources/` are not package content and must not be scanned by ordinary tests.
 - `pyproject.toml`, `docker-compose.yml`, `.env.example` — project/tooling/Neo4j setup.
 - `docs/adr/`, `docs/prototype-architecture-baseline.md`, `docs/vertical-slice-v0.md`, `CONTEXT.md`, `README.md` — decisions, approved slice plan, terminology.
-- Planned graph-slice code (`domain/graph.py`, fixture integration, Neo4j query adapter) is not implemented yet.
+- Step 1 domain graph/analysis records and request/state-key contracts are implemented; parser extraction, fixture integration, Neo4j graph/query adapters, orchestration, CLI, and REST are not implemented yet.
 
 No service entrypoint exists yet (no FastAPI app, orchestrator, or vertical slice).
