@@ -1,0 +1,22 @@
+{
+  "name": "Eligible applicant approval",
+  "steps": [
+    "complete eligibility check",
+    {
+      "id": "submit-application",
+      "action": "submit loan application"
+    }
+  ],
+  "assertions": [
+    {
+      "id": "approved-assertion",
+      "expression": "loan status is approved"
+    }
+  ],
+  "inputs": [
+    "applicant=eligible"
+  ],
+  "preconditions": [
+    "customer is active"
+  ]
+}
