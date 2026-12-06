@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-01
 - **Scope:** Research architecture — Knowledge-Based Validation Service prototype
-- **Related:** ADR-0001, ADR-0004, ADR-0005, ADR-0012, ADR-0014, ADR-0017, ADR-0019, ADR-0022
+- **Related:** ADR-0001, ADR-0004, ADR-0005, ADR-0012, ADR-0014, ADR-0017, ADR-0019, ADR-0022, ADR-0023
 
 ## Context
 
@@ -43,6 +43,14 @@ Treating the UKG as a collection of artifact snapshots would omit the integratio
 9. **The staged validation taxonomy is preserved** (ADR-0012, ADR-0014): representation, structural traceability, semantic validation evidence, validated relative to available evidence. Graph connectivity or a successful Cypher execution is never a `VALIDATES` relationship.
 
 10. **V0 does not establish validation relationships.** Its assessments remain `not_assessed` where the required scientific reasoning is not implemented. Materialisation of eventual validation relationships remains deferred.
+
+## Clarification: UKG construction vs. UKG analysis
+
+Graph integration constructs the UKG from the three source KGs. Analytical Cypher queries are then executed **against the already constructed UKG** as read-only consumers: they discover structural/behavioral relationships, paths, correspondences, and evidence; they do not construct the UKG and do not mutate it.
+
+The UKG must not be pre-populated with validation conclusions that the research is expected to discover. Integration mappings are not established validation relationships, and structural correspondence alone is not sufficient validation evidence. Analysis findings are assessed separately from the UKG and persisted as Analysis Results.
+
+UKG construction identity remains independent of analysis-method/query versions (ADR-0022).
 
 ## Consequences
 

@@ -94,7 +94,7 @@ A higher-level software/business context that may contain or coordinate multiple
 
 The explicitly declared artifact boundary over which one analysis may reason.
 
-- Contains one Target Process (+ revision), supplied contained/supporting processes, the declared Scenario set, Test Case set, and evidence.
+- Contains one Target Process (+ revision), supplied contained/supporting processes, and the declared Scenario set and Test Case set.
 - Declared membership is authoritative; relationships inside may be inferred; out-of-scope references are diagnostics; silent expansion prohibited (ADR-0007).
 
 ### Owning Process
@@ -113,7 +113,7 @@ A logical graph extracted from behavioural specifications: concrete scenarios, p
 
 ### Test Knowledge Graph (Test KG)
 
-A logical graph extracted from test definitions and optional execution information: steps, actions, expected paths/outcomes, assertions, observations, with provenance. Test specification and execution remain distinct. Final schema deferred.
+A logical graph extracted from Test Case definitions: steps, actions, expected paths/outcomes, and assertions, with provenance. External execution information is out of the current prototype scope (ADR-0023); Test specification and execution remain conceptually distinct. Final schema deferred.
 
 ### Knowledge Graph Integration
 
@@ -121,7 +121,7 @@ The construction of meaningful cross-source relationships among the three source
 
 ### Unified Knowledge Graph (UKG)
 
-The integrated, versioned graph combining the Model KG, Scenario KG, and Test KG through integration relationships. The UKG is explicit graph state, not a snapshot collection, and is the object of validation-oriented Cypher queries. Neo4j is the prototype platform; final ontology/schema/version-isolation mechanics are deferred.
+The integrated, versioned graph combining the Model KG, Scenario KG, and Test KG through integration relationships. The UKG is explicit graph state, not a snapshot collection, and is the object of validation-oriented Cypher queries. Integration constructs the UKG; queries are read-only consumers and do not construct or mutate it. Validation conclusions are not pre-populated in the UKG; analysis results are separate. Neo4j is the prototype platform; final ontology/schema/version-isolation mechanics are deferred. External runtime observations are out of current scope (ADR-0023).
 
 ### Graph Query Finding
 
@@ -141,24 +141,32 @@ The version of queries, stage implementations, and evidence rules used for analy
 
 ## Test and evidence terms
 
-### Test Case
+### Test Case Definition
 
-A definition of how behavior is checked: conditions, inputs/actions, expected assertions/outcomes.
+A definition of how behavior is checked: conditions, inputs/actions, expected assertions/outcomes. Also referred to as a Test Case.
 
 - Scenario states expected behavior; Test Case states how it is checked.
 - No one-to-one cardinality: one Scenario may need several Test Cases; one Test Case may serve several Scenarios.
 - Origin is irrelevant.
 
-### Test Execution
+### External Test Execution
 
-A particular execution/observation of a Test Case. Test Case ≠ Test Execution; the service does not execute tests.
+A particular execution/observation of a Test Case on an operational system. Test Case ≠ Test Execution; the service does not execute tests. External test execution and runtime observations are deferred to future work and are not part of the current input or Test KG (ADR-0023).
+
+### External Runtime Observation
+
+Information from actual test execution: traces, runtime events, observed activity sequences, concrete assertion outcomes, or pass/fail results. Deferred; not part of the current prototype input.
+
+### Graph-Derived Behavioral Evidence
+
+Information discovered or inferred by UKG analysis: behavioral correspondence, activity ordering, model paths, preconditions, test actions, assertions, and relationships between scenarios, models, and test cases. It remains central to the research and must not be confused with observed runtime behavior.
 
 ### Evidence
 
 Traceable information that may support, weaken, contradict, or leave unresolved a Validation Claim.
 
-- Candidate sources: relevant test definitions, assertions, expected/observed outcomes, execution results, and derived graph-query findings.
-- Externally supplied execution information is source input, not the same as validation evidence discovered through UKG analysis.
+- Candidate sources: relevant test definitions, assertions, expected outcomes, and derived graph-query findings.
+- Externally supplied runtime observations are outside the current prototype (ADR-0023); their absence is not evidence of absence.
 - Structural correspondence, graph connectivity, query success, and a query result are not evidence by themselves.
 - Existence ≠ sufficiency; the evidence model and sufficiency criteria are deferred.
 
@@ -248,7 +256,7 @@ A persisted, user-facing Scenario–Test relationship owned and lifecycle-manage
 - Feature groups Scenarios; never a validation subject.
 - Scenario Outline + 1 Example Row = 1 Scenario Instance.
 - Scenario ↔ Test Case: many-to-many (no one-to-one assumption); eventual validation relationships may be collective across multiple Test Cases.
-- Test Case 1 → 0..* Test Executions.
+- Test Case 1 → 0..* external Test Executions (future extension; not current prototype input).
 - Three source KGs → integration → 1 versioned UKG.
 - UKG 1 → 0..* read-only validation queries → query findings.
 - Query findings → provisional evidence candidates; not automatically validation evidence.
@@ -287,7 +295,8 @@ A persisted, user-facing Scenario–Test relationship owned and lifecycle-manage
 - Final Model/Scenario/Test/UKG schemas and integration/alignment algorithms beyond explicit fixtures.
 - Query generation strategy and query catalogue.
 - Validation Claim decomposition/cardinality per Scenario; collective many-to-many evidence.
-- Evidence model, evidence-source selection across executions, and sufficiency criteria.
+- Evidence model, evidence-source selection, and sufficiency criteria.
+- External test execution/runtime observation ingestion (future extension; ADR-0023).
 - What makes a structural correspondence "defensible"; directionality/multiplicity of trace relations.
 - How partial representation/trace coverage is recorded as analytical context.
 - Precise relation between Analytical Validation Relationship and the Claim/Assessment pair.

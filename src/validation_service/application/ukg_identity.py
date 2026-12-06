@@ -22,7 +22,7 @@ from validation_service.application.request import AnalysisRequest
 from validation_service.domain.artifacts import ArtifactKind, RawArtifact
 from validation_service.domain.hashing import sha256_content_hash
 
-UKG_STATE_KEY_SCHEMA = "ukg-state-key-v1"
+UKG_STATE_KEY_SCHEMA = "ukg-state-key-v2"
 
 
 def _artifact_entry(artifact: RawArtifact) -> dict[str, str]:
@@ -41,8 +41,9 @@ def compute_ukg_state_key(request: AnalysisRequest, construction_version: str) -
     """Compute the deterministic UKG reuse/state key for a validated request.
 
     The key includes scope identity, target external process identity **and
-    revision**, every graph-affecting artifact identity/revision/content hash,
-    optional execution observations, and the UKG construction version.
+    revision**, every graph-affecting source artifact identity/revision/content
+    hash, and the UKG construction version. The scope revision excluding external
+    runtime observations requires a new UKG construction version (ADR-0023).
     """
     if not isinstance(construction_version, str) or not construction_version:
         raise ValueError("ukg construction version must be a non-empty string")
@@ -54,26 +55,6 @@ def compute_ukg_state_key(request: AnalysisRequest, construction_version: str) -
     ]
     artifacts.sort(key=lambda item: (item["kind"], item["artifact_id"], item["revision"]))
 
-    observations = [
-        {
-            "observation_id": observation.observation_id,
-            "test_id": observation.test_id,
-            "test_revision": observation.test_revision,
-            "revision": observation.revision,
-            "content_hash": sha256_content_hash(observation.content),
-        }
-        for observation in request.execution_observations
-    ]
-    observations.sort(
-        key=lambda item: (
-            item["observation_id"],
-            item["test_id"],
-            item["test_revision"],
-            item["revision"],
-            item["content_hash"],
-        )
-    )
-
     target = request.scope.target_process
     payload = {
         "schema": UKG_STATE_KEY_SCHEMA,
@@ -84,7 +65,6 @@ def compute_ukg_state_key(request: AnalysisRequest, construction_version: str) -
         },
         "ukg_construction_version": construction_version,
         "artifacts": artifacts,
-        "execution_observations": observations,
     }
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()

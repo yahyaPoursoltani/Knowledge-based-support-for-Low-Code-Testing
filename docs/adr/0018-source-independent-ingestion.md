@@ -1,6 +1,6 @@
 # ADR-0018: Source-independent ingestion through one application-level request
 
-- **Status:** Accepted
+- **Status:** Accepted (execution-evidence JSON input deferred for the current prototype by ADR-0023; BPMN/Gherkin/Test ingestion remains)
 - **Date:** 2026-10-27
 - **Scope:** Prototype input architecture
 

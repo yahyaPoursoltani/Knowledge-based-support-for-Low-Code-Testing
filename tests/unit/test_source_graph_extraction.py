@@ -7,14 +7,10 @@ import pytest
 from validation_service.domain.artifacts import (
     AnalysisScope,
     ArtifactKind,
-    ExecutionObservation,
     RawArtifact,
     TargetProcessRef,
 )
 from validation_service.infrastructure.parsers.bpmn_xml import ElementTreeBpmnParser
-from validation_service.infrastructure.parsers.execution_observation import (
-    JsonExecutionObservationParser,
-)
 from validation_service.infrastructure.parsers.gherkin import LineGherkinParser
 from validation_service.infrastructure.parsers.test_json import JsonTestCaseParser
 from validation_service.ingestion import identities as graph_ids
@@ -215,7 +211,6 @@ def test_test_json_preserves_steps_assertions_inputs_and_preconditions() -> None
     assert test_case.assertions[1].source_local_id == "local-a1"
     assert test_case.inputs == ("applicant=eligible",)
     assert test_case.preconditions == ("customer is active",)
-    assert test_case.executions == ()
     assert len({step.step_id for step in test_case.steps}) == 2
     assert len({assertion.assertion_id for assertion in test_case.assertions}) == 2
 
@@ -231,18 +226,6 @@ def test_test_json_rejects_malformed_definitions() -> None:
         parser.parse(
             _artifact(ArtifactKind.TEST_CASE, "T1", '{"name": "T", "steps": [3]}')
         )
-
-
-def test_execution_observation_outcome_extraction() -> None:
-    parser = JsonExecutionObservationParser()
-
-    assert (
-        parser.parse(ExecutionObservation("O1", "T1", "r1", "r1", '{"outcome":"passed"}'))
-        == "passed"
-    )
-    assert parser.parse(ExecutionObservation("O1", "T1", "r1", "r1", "{}")) is None
-    with pytest.raises(ArtifactParseError):
-        parser.parse(ExecutionObservation("O1", "T1", "r1", "r1", "not-json"))
 
 
 def test_graph_element_identities_do_not_collide_across_scenarios_or_tests() -> None:
@@ -286,10 +269,4 @@ def test_graph_element_identity_includes_artifact_kind_revision_and_local_positi
     )
     assert graph_ids.assertion_id("T", "r1", 0) != graph_ids.test_step_id(
         "T", "r1", 0
-    )
-    assert graph_ids.execution_id("T", "r1", "O", "r1") != graph_ids.execution_id(
-        "T", "r2", "O", "r1"
-    )
-    assert graph_ids.execution_id("T", "r1", "O", "r1") != graph_ids.execution_id(
-        "T", "r1", "O", "r2"
     )

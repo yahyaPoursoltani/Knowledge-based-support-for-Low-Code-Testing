@@ -16,7 +16,6 @@ class ArtifactKind(StrEnum):
     BPMN = "bpmn"
     SCENARIO = "scenario"
     TEST_CASE = "test_case"
-    EXECUTION_OBSERVATION = "execution_observation"
 
 
 class ArtifactProcessingStatus(StrEnum):
@@ -35,17 +34,6 @@ class RawArtifact:
 
     kind: ArtifactKind
     artifact_id: str
-    revision: str
-    content: str
-
-
-@dataclass(frozen=True, slots=True)
-class ExecutionObservation:
-    """Optional externally supplied execution information for a test case."""
-
-    observation_id: str
-    test_id: str
-    test_revision: str
     revision: str
     content: str
 

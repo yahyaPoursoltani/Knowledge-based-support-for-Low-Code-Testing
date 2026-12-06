@@ -6,12 +6,9 @@ import inspect
 
 import pytest
 
-from validation_service.application.request import (
-    AnalysisRequest,
-    ExecutionObservation,
-    RawArtifact,
-)
+from validation_service.application.request import AnalysisRequest, RawArtifact
 from validation_service.application.ukg_identity import (
+    UKG_STATE_KEY_SCHEMA,
     compute_ukg_state_key,
     sha256_content_hash,
 )
@@ -41,7 +38,6 @@ def _request(
     test_revision: str = "r1",
     scenarios: tuple[RawArtifact, ...] | None = None,
     test_cases: tuple[RawArtifact, ...] | None = None,
-    observations: tuple[ExecutionObservation, ...] = (),
 ) -> AnalysisRequest:
     return AnalysisRequest(
         scope=AnalysisScope(
@@ -59,7 +55,6 @@ def _request(
         else (
             _artifact(ArtifactKind.TEST_CASE, "T1", test_revision, test_content),
         ),
-        execution_observations=observations,
     )
 
 
@@ -73,23 +68,23 @@ def test_content_hash_preserves_meaningful_whitespace() -> None:
     assert sha256_content_hash("a b") != sha256_content_hash("a  b")
 
 
+def test_state_key_schema_reflects_three_source_scope() -> None:
+    assert UKG_STATE_KEY_SCHEMA == "ukg-state-key-v2"
+
+
 def test_state_key_is_stable_for_artifact_collection_order() -> None:
     scenario_a = _artifact(ArtifactKind.SCENARIO, "S1", content="Scenario: A")
     scenario_b = _artifact(ArtifactKind.SCENARIO, "S2", content="Scenario: B")
     test_a = _artifact(ArtifactKind.TEST_CASE, "T1", content='{"name": "A"}')
     test_b = _artifact(ArtifactKind.TEST_CASE, "T2", content='{"name": "B"}')
-    obs_a = ExecutionObservation("O1", "T1", "r1", "r1", '{"outcome": "passed"}')
-    obs_b = ExecutionObservation("O2", "T2", "r1", "r1", '{"outcome": "failed"}')
 
     first = _request(
         scenarios=(scenario_a, scenario_b),
         test_cases=(test_a, test_b),
-        observations=(obs_a, obs_b),
     )
     reversed_collections = _request(
         scenarios=(scenario_b, scenario_a),
         test_cases=(test_b, test_a),
-        observations=(obs_b, obs_a),
     )
 
     assert compute_ukg_state_key(first, "construction-v1") == compute_ukg_state_key(
@@ -149,46 +144,6 @@ def test_analysis_method_version_does_not_change_ukg_state_key() -> None:
     assert "analysis_method_version" not in inspect.signature(
         compute_ukg_state_key
     ).parameters
-
-
-def test_optional_execution_observation_affects_state_key() -> None:
-    without_observation = _request()
-    with_observation = _request(
-        observations=(ExecutionObservation("O1", "T1", "r1", "r1", "{}"),)
-    )
-
-    assert compute_ukg_state_key(
-        without_observation, "construction-v1"
-    ) != compute_ukg_state_key(with_observation, "construction-v1")
-
-
-def test_changed_observation_content_affects_state_key() -> None:
-    passed = _request(
-        observations=(
-            ExecutionObservation("O1", "T1", "r1", "r1", '{"outcome": "passed"}'),
-        )
-    )
-    failed = _request(
-        observations=(
-            ExecutionObservation("O1", "T1", "r1", "r1", '{"outcome": "failed"}'),
-        )
-    )
-
-    assert compute_ukg_state_key(passed, "construction-v1") != compute_ukg_state_key(
-        failed, "construction-v1"
-    )
-
-
-def test_duplicate_observation_identity_is_order_independent() -> None:
-    first = ExecutionObservation("O1", "T1", "r1", "r1", '{"value": 1}')
-    second = ExecutionObservation("O1", "T1", "r1", "r1", '{"value": 2}')
-
-    forward = _request(observations=(first, second))
-    reverse = _request(observations=(second, first))
-
-    assert compute_ukg_state_key(forward, "construction-v1") == compute_ukg_state_key(
-        reverse, "construction-v1"
-    )
 
 
 def test_empty_text_scenario_content_is_usable_for_state_identity() -> None:

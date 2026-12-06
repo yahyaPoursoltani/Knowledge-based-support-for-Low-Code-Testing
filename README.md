@@ -1,6 +1,6 @@
 # Knowledge-Based Validation Service for Behavioral Requirements and Model-Based Tests
 
-Implementation prototype of a PhD thesis. This repository holds the thesis research documentation, the planned implementation of the **Knowledge-Based Validation Service**, and the empirical evaluation material. Step 1 domain/request/state contracts and Step 2 deterministic source-graph extraction are implemented; knowledge-graph integration, UKG persistence/querying, and the executable slice are not.
+Implementation prototype of a PhD thesis. This repository holds the thesis research documentation, the planned implementation of the **Knowledge-Based Validation Service**, and the empirical evaluation material. Step 1 domain/request/state contracts and Step 2 deterministic source-graph extraction are implemented; knowledge-graph integration, UKG persistence/querying, and the executable slice are not. External runtime observations are out of current scope (ADR-0023).
 
 ## Research problem
 
@@ -87,6 +87,7 @@ In scope for the thesis service:
 Explicitly out of scope:
 
 - executing test cases;
+- ingesting external test execution observations, runtime traces, or pass/fail execution results for the current prototype (deferred; ADR-0023);
 - generating test cases or test scripts;
 - authoring or editing BPMN process models;
 - authoring or editing Gherkin behavioral specifications;
@@ -117,7 +118,7 @@ The service distinguishes three levels; they must not be collapsed.
 
 **1. Request-level fatal failure.** The whole analysis fails only when the request is structurally unusable: invalid envelope; unidentifiable analysis unit; missing required identity/revision metadata needed to establish the analysis-unit artifact state; missing required BPMN input; or a BPMN representation so unreadable that process knowledge cannot be constructed. Missing metadata for optional or nonessential evidence is an artifact-level diagnostic, not automatically fatal. These failures are explicit and are never silently normalized.
 
-**2. Artifact-level or analysis-level deficiency.** When individual artifacts are incomplete, inconsistent, missing evidence, or locally unparseable, the service continues with what remains analyzable and returns partial results plus explicit artifact-level failures and the limitations they impose. Example: one unparseable scenario still yields results for the valid scenarios, an explicit failure for that scenario, and stated limits on conclusions. Missing execution evidence is not fatal; it leaves an assessment unresolved rather than validating or invalidating it.
+**2. Artifact-level or analysis-level deficiency.** When individual artifacts are incomplete, inconsistent, missing evidence, or locally unparseable, the service continues with what remains analyzable and returns partial results plus explicit artifact-level failures and the limitations they impose. Example: one unparseable scenario still yields results for the valid scenarios, an explicit failure for that scenario, and stated limits on conclusions. Missing or insufficient supplied information is not fatal; it leaves an assessment unresolved rather than validating or invalidating it.
 
 **3. Research-level gap or validation conclusion.** Only evidence-supported interpretations become representation, traceability, or semantic-validation conclusions. Input inconsistency does **not** automatically equal a research-level gap: a test referencing a scenario not included in the request may indicate an incomplete request package, not an absent requirement.
 
@@ -130,7 +131,7 @@ V0 uses **synchronous request/response**: the subsystem sends one analysis reque
 Three outcome classes are distinct:
 
 1. **Input Failure** — the request is structurally unusable (request-level fatal failure, see above). Explicit; nothing is analyzed.
-2. **Completed Analysis** — the analysis finished over the usable supplied artifacts. The result may legitimately contain unresolved, partial, or insufficient-evidence conclusions caused by artifact/evidence incompleteness (e.g. missing execution evidence for one test case).
+2. **Completed Analysis** — the analysis finished over the usable supplied artifacts. The result may legitimately contain unresolved, partial, or insufficient-evidence conclusions caused by artifact/evidence incompleteness (e.g. incomplete test definitions).
 3. **Execution Failure** — the request was valid, but the analysis did not complete because of an operational limit (timeout, cancellation, resource exhaustion, other cutoff). No incomplete semantic result may be presented as a validation conclusion; the service returns an explicit execution/operational failure.
 
 Artifact/evidence incompleteness and analysis-execution incompleteness therefore have different semantics and must never be conflated. Error codes, HTTP statuses, and concrete timeout values are not defined yet; the execution limit remains an operational configuration concern.
@@ -167,9 +168,9 @@ This operational boundary is distinct from the **research evaluation workflow**:
 
 ## Request and result boundary
 
-**Input is self-contained.** The subsystem sends the actual analysis inputs — the BPMN model representation, the relevant Gherkin behavioral specifications, the existing test-case definitions, and available relevant test/execution evidence. The service does not fetch these back from the subsystem.
+**Input is self-contained.** The subsystem sends the actual analysis inputs — the BPMN model representation, the relevant Gherkin behavioral specifications, and the existing Test Case definitions. The service does not fetch these back from the subsystem.
 
-**Self-contained is not identity-free.** Every supplied artifact retains stable source identity so results can refer unambiguously to the exact Scenario, Test Case, BPMN artifact, and evidence item in the external subsystem. The future contract must be able to carry artifact identifier, artifact type, source-system identifier, and version/revision; the service computes an internal content hash for artifact-state integrity and UKG identity. The exact external metadata schema is not yet defined.
+**Self-contained is not identity-free.** Every supplied artifact retains stable source identity so results can refer unambiguously to the exact Scenario, Test Case, and BPMN artifact in the external subsystem. The future contract must be able to carry artifact identifier, artifact type, source-system identifier, and version/revision; the service computes an internal content hash for artifact-state integrity and UKG identity. The exact external metadata schema is not yet defined.
 
 **Output integration remains.** The subsystem consumes the analysis result to persist and/or present Scenario–Test validation information. For each behavioral scenario the result must be able to express:
 
@@ -188,24 +189,25 @@ Current established research direction (exact schemas, integration algorithms, a
 ```text
 BPMN and relevant models           -> Model Knowledge Graph
 Behavioral Gherkin specifications   -> Scenario Knowledge Graph
-Existing Test Cases + evidence      -> Test Knowledge Graph
+Test Case definitions               -> Test Knowledge Graph
                                             |
                               knowledge graph integration
                                             v
-                         Unified Knowledge Graph (UKG)
-                                            |
-                     Cypher query generation/execution
+                         constructed Unified Knowledge Graph (UKG)
+                                            ^
+                                            |  read-only Cypher queries
+                                   analysis engine
                                             v
                                     query findings
                                             |
-                        behavioural validation evidence discovery
+                        graph-derived behavioral evidence discovery
                                             v
                               evidence sufficiency assessment
                                             v
                    Scenario–Test validation assessment -> explainable result
 ```
 
-The three source KGs are logical graph representations; they may share one Neo4j instance and do not require separate services. The UKG is the integrated graph, not a collection of artifact snapshots. Cypher is the central analytical query technology; V0 uses a predefined manual query, while automatic or LLM-assisted generation is deferred. Query success, graph connectivity, or a non-empty result does not by itself establish validation evidence or a validation relationship.
+The three source KGs are logical graph representations; they may share one Neo4j instance and do not require separate services. The UKG is constructed by integration and persisted; Cypher queries are read-only consumers of the already constructed UKG and do not construct or mutate it. The UKG is not pre-populated with validation conclusions, integration mappings are not established validation relationships, and analysis results are separate from the UKG. External runtime observations are outside the current prototype (ADR-0023); graph-derived behavioral evidence remains central. Query success, graph connectivity, or a non-empty result does not by itself establish validation evidence or a validation relationship.
 
 The final graph schemas, integration/alignment algorithms, evidence model, query-generation strategy, and validation criteria remain open design questions.
 
@@ -315,7 +317,7 @@ The following must **not** automatically be treated as proof of semantic validat
 - semantic similarity;
 - LLM output;
 - a query result or query finding;
-- an externally supplied execution observation.
+- an externally supplied runtime observation (out of current prototype scope).
 
 ## Validation links
 
@@ -360,6 +362,7 @@ Communication between the thesis service and the external subsystem occurs throu
 | `CONTEXT.md` | Project context and established terminology |
 | `docs/vertical-slice-v0.md` | Graph-oriented vertical-slice plan; Steps 1–2 implemented, Steps 3–7 not implemented |
 | `docs/source-kg-extraction-v0.md` | Step 2 supported BPMN/Gherkin/Test subsets, identity conventions, diagnostics |
+| `docs/project-state-handoff.md` | Durable implementation/context handoff for future sessions |
 | `docs/prototype-architecture-baseline.md` | Accepted prototype architecture for the first implementation slice |
 | `AGENTS.md` | Working rules for AI sessions, incl. research/source policy |
 | `docs/adr/` | Accepted architectural decisions |

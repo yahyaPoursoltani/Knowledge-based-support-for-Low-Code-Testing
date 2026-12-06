@@ -1,6 +1,6 @@
 # ADR-0003: Self-contained requests with stable artifact identity
 
-- **Status:** Accepted
+- **Status:** Accepted (execution-evidence input deferred for the current prototype by ADR-0023; self-contained BPMN/scenario/Test inputs remain)
 - **Date:** 2026-10-26
 - **Scope:** Knowledge-Based Validation Service (thesis implementation) — input boundary
 

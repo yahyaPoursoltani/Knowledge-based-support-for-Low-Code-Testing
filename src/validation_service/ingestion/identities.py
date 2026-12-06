@@ -55,22 +55,8 @@ def assertion_id(test_id: str, revision: str, position: int) -> str:
     return f"test/{_token(test_id)}@{_token(revision)}/assertion/{position}"
 
 
-def execution_id(
-    test_id: str,
-    test_revision: str,
-    observation_id: str,
-    observation_revision: str,
-) -> str:
-    """Return a Test KG execution identity preserving both revisions."""
-    return (
-        f"test/{_token(test_id)}@{_token(test_revision)}"
-        f"/execution/{_token(observation_id)}@{_token(observation_revision)}"
-    )
-
-
 __all__ = [
     "assertion_id",
-    "execution_id",
     "model_element_id",
     "model_flow_id",
     "process_model_id",

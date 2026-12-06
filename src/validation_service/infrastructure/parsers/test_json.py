@@ -162,7 +162,6 @@ class JsonTestCaseParser:
             assertions=_parse_assertions(
                 payload.get("assertions"), artifact, provenance
             ),
-            executions=(),
             provenance=provenance,
             inputs=_string_list(payload.get("inputs"), "inputs"),
             preconditions=_string_list(

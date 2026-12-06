@@ -2,29 +2,30 @@
 
 - **Status:** Approved implementation plan. Steps 1–2 are implemented (domain/request/UKG state identity; deterministic source-graph extraction). Steps 3–7 are not implemented.
 - **Date:** 2026-12-01
-- **Authority:** ADR-0021, ADR-0022, ADR-0005, ADR-0009, ADR-0017, ADR-0019, ADR-0012, ADR-0014
+- **Authority:** ADR-0021, ADR-0022, ADR-0023, ADR-0005, ADR-0009, ADR-0017, ADR-0019, ADR-0012, ADR-0014
 - **Scope:** First executable graph-oriented vertical slice only. No final ontology, validation algorithm, or established validation relationship.
 
 ## Approved research workflow
 
 ```text
-Test Case Artifacts  -> Test Case KG
-Scenario Artifacts   -> Scenario KG
-BPMN/other models    -> Model KG
-Three source KGs     -> Knowledge Graph Integration -> UKG
-UKG -> Cypher query execution -> query findings
-    -> provisional behavioural validation evidence
-    -> evidence sufficiency assessment
-    -> (eventual) established validation relationships
+BPMN models + Scenario artifacts + Test Case definitions
+        -> Source KG construction (Model KG + Scenario KG + Test KG)
+        -> Knowledge Graph Integration
+        -> explicit, versioned Unified Knowledge Graph (UKG)
+        -> read-only Cypher queries against the existing UKG
+        -> query findings
+        -> graph-derived behavioural evidence
+        -> evidence sufficiency assessment
+        -> (eventual) established validation relationships
 ```
 
-The UKG is explicit, integrated, versioned graph state. It is not a snapshot collection. Graph querying is an analytical capability shared across future stages; V0 uses it only inside Structural Traceability, but that is not a permanent assignment.
+The UKG is constructed by integration and persisted; Cypher queries consume the already constructed UKG and do not construct or mutate it. The UKG is not pre-populated with validation conclusions, integration mappings are not established validation relationships, and Analysis Results are separate from the UKG. External runtime observations are deferred (ADR-0023). Graph querying is an analytical capability shared across future stages; V0 uses it only inside Structural Traceability, but that is not a permanent assignment.
 
 ## Planned implementation scope
 
 Steps 1–2 implement domain records, the Analysis Request contract, parse-free request validation, UKG content/state identity, and deterministic extraction into three source graph representations. They do **not** implement fixture integration, UKG construction, Cypher execution, Neo4j graph persistence, orchestration, CLI, or REST. The items below describe the complete planned slice; Steps 3–7 remain unimplemented.
 
-1. One self-contained Analysis Request: BPMN XML, per-scenario Gherkin snippets, Test JSON, optional execution observations, external identities/revisions, content hashes. **Implemented (Step 1).**
+1. One self-contained Analysis Request: BPMN XML, per-scenario Gherkin snippets, Test JSON, external identities/revisions, content hashes. **Implemented (Step 1).**
 2. Minimal deterministic extraction into three source graph representations with provenance. **Implemented (Step 2; see `docs/source-kg-extraction-v0.md`).**
 3. Explicit service-side fixture integration into a UKG version with `basis = explicit_fixture`.
 4. Atomic persistence/retrieval of the UKG graph in the existing Neo4j.
@@ -36,7 +37,7 @@ Steps 1–2 implement domain records, the Analysis Request contract, parse-free 
 
 ## Deferred
 
-Final ontology/schema; complete semantic extraction; automatic alignment/inference; LLM extraction or Cypher generation; GraphRAG/embeddings/GNN; evidence sufficiency and MBTT detection; `VALIDATES` materialisation; many-to-many/collective evidence aggregation; Scenario Outline support; multi-process BPMN artifacts; Camunda/CPT contract; full evaluation harness; UI; test execution.
+Final ontology/schema; complete semantic extraction; automatic alignment/inference; LLM extraction or Cypher generation; GraphRAG/embeddings/GNN; evidence sufficiency and MBTT detection; `VALIDATES` materialisation; many-to-many/collective evidence aggregation; Scenario Outline support; multi-process BPMN artifacts; Camunda/CPT contract; full evaluation harness; UI; test execution and external runtime observation ingestion (future work; ADR-0023).
 
 ## End-to-end flow
 
@@ -44,15 +45,15 @@ Final ontology/schema; complete semantic extraction; automatic alignment/inferen
 REST/CLI -> AnalysisRequest
   -> validate envelope, identities, content hashes
   -> parse BPMN (fatal if unusable) and create Analysis Run
-  -> normalize scenarios/tests/evidence -> source graphs + diagnostics
-  -> fixture integration -> UKG graph (Model KG + Scenario KG + Test KG + edges)
-  -> atomic find-or-create UKG version
+  -> construct Model KG + Scenario KG + Test KG + diagnostics
+  -> fixture integration -> UKG graph (source KGs + integration edges)
+  -> atomically construct/persist UKG version
   -> attach UKG to run
   -> Candidate Discovery (empty)
   -> Structural Traceability:
-       run read-only Cypher against the exact UKG version
+       run read-only Cypher against the already constructed UKG
        -> query findings + provenance
-       -> provisional evidence candidates
+       -> graph-derived evidence candidates
   -> Validation Assessment: not_assessed per scenario
   -> atomically persist immutable result + complete run
   -> return; GET/CLI retrieves by run ID
@@ -91,11 +92,9 @@ All labels and properties are temporary placement holders.
 (:TestCase {test_id, revision, name})
 (:TestStep {step_id, position, action})
 (:Assertion {assertion_id, expression})
-(:TestExecution {execution_id, revision, outcome})   # optional supplied observation
 (:UkgVersion)-[:HAS_TEST]->(:TestCase)
 (:TestCase)-[:HAS_STEP]->(:TestStep)
 (:TestCase)-[:HAS_ASSERTION]->(:Assertion)
-(:TestExecution)-[:EXECUTES]->(:TestCase)
 (:Artifact)-[:REPRESENTS_TEST]->(:TestCase)
 
 # Integration (V0 fixture only)
@@ -187,7 +186,7 @@ external artifact identity/revision
 != Analysis Run ID
 ```
 
-- UKG state key includes scope identity, target external process identity **and revision**, sorted artifact `{kind, id, revision, content_hash}`, graph-affecting execution observations, and `ukg_construction_version` (extraction, graph schema placement, integration mappings).
+- UKG state key includes scope identity, target external process identity **and revision**, sorted artifact `{kind, id, revision, content_hash}`, and `ukg_construction_version` (extraction, graph schema placement, integration mappings). External runtime observations are not part of the current key (ADR-0023); the scope revision requires a new construction version and uses `ukg-state-key-v2`.
 - Same content + construction version may reuse a UKG; content or construction changes create a new UKG.
 - Query/analysis-method changes do not rebuild the UKG; results record `analysis_method_version` / query provenance.
 - Same external ID + revision with different content creates a distinct UKG state and a revision/content integrity diagnostic (ADR-0022).

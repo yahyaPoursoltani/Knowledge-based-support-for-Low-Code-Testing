@@ -65,7 +65,7 @@ A knowledge representation extracted from behavioral specifications expressed us
 
 ## Test Knowledge Graph (Test KG)
 
-A knowledge representation extracted from existing test cases and available associated evidence: test definitions, inputs/actions, expected paths/outcomes, assertions, and optional execution observations, with source provenance. A Test Case specification remains distinct from a Test Execution. Its detailed schema is not yet defined.
+A knowledge representation extracted from existing test case definitions: test definitions, inputs/actions, expected paths/outcomes, and assertions, with source provenance. External test executions and runtime observations are not part of the current prototype input. Its detailed schema is not yet defined.
 
 ## Knowledge Graph Integration
 
@@ -79,9 +79,11 @@ The UKG is an **explicit integrated graph**, not a collection of artifact snapsh
 
 Neo4j is the accepted prototype persistence **and query platform**; the final physical schema and version-isolation mechanics are deferred. The three source KGs are logical graphs and may share one Neo4j instance (ADR-0005, ADR-0017, ADR-0021, ADR-0022).
 
+**UKG construction and UKG analysis are distinct.** Integration constructs the explicit, versioned UKG from the three source KGs. Analytical Cypher queries are read-only consumers of an already constructed UKG and return query findings; they do not construct or mutate the UKG. Validation conclusions are not pre-populated in the UKG, and analysis results are represented separately from the UKG. External runtime observations are outside the current prototype scope (ADR-0023); graph-derived behavioral evidence remains central.
+
 ## Artifact Version
 
-The identity/revision of a supplied source artifact (BPMN model, scenario set, test set, evidence) as supplied by the external subsystem. Distinct from a UKG version.
+The identity/revision of a supplied source artifact (BPMN model, scenario set, test set) as supplied by the external subsystem. Distinct from a UKG version.
 
 ## Artifact Content State
 
@@ -157,21 +159,29 @@ Sub-Processes, Call Activities, and explicitly supplied called/supporting Proces
 
 An umbrella term for a relationship between a behavioral scenario and one or more test cases. In the analysis domain it takes distinct forms: Candidate Relationship (hypothesis), Structural Traceability (model-grounded structural correspondence), Analytical Validation Relationship (analyzed relationship), eventual established validation relationships, and External Scenario–Test Link (subsystem-owned persisted link). A Scenario–Test Relationship is never automatically semantic validation. Established validation relationships are not produced by V0 and their materialisation is deferred.
 
-## Test Case
+## Test Case Definition
 
-A definition of how some behavior is tested: relevant conditions, inputs/actions, and expected assertions/outcomes. Not a Scenario: a Scenario states expected behavior; a Test Case states how that behavior is checked.
+A definition of how some behavior is checked: relevant conditions, inputs/actions, and expected assertions/outcomes. Also referred to as a Test Case. A Test Case is not a Scenario: a Scenario states expected behavior; a Test Case states how that behavior is checked.
 
 Cardinality is not one-to-one: one Scenario may require multiple Test Cases, and one Test Case may provide evidence relevant to multiple Scenarios. Test origin (manual, generated, other mechanism) is irrelevant to the domain.
 
-## Test Execution
+## External Test Execution
 
-A particular execution/observation of a Test Case. A Test Case is the definition; a Test Execution is an instance of running it. The thesis service does not execute tests.
+A particular execution/observation of a Test Case on an operational system. A Test Case is the definition; a Test Execution is an instance of running it. The thesis service does not execute tests. External test execution and runtime observations are outside the current prototype input scope (ADR-0023); they are deferred to future work.
+
+## External Runtime Observation
+
+Information obtained from actual execution of a test case on an operational system: execution traces, runtime events, observed activity sequences, concrete assertion outcomes, or pass/fail results. Externally supplied runtime observations are deferred and are not part of the current prototype input contract.
+
+## Graph-Derived Behavioral Evidence
+
+Information discovered or inferred by analysing knowledge represented in the UKG: behavioral correspondence, activity ordering, model paths, preconditions, test actions, assertions, and structural/behavioral relationships between scenarios, models, and test cases. This remains central to the research even though external runtime observations are deferred. It must not be confused with observed runtime behavior.
 
 ## Evidence
 
-Traceable information that may support, weaken, contradict, or leave unresolved a Validation Claim. Potential sources include supplied test definitions, assertions, execution results, observed/expected outcomes, artifact correspondences, and derived graph-query findings — subject to the Analysis Signal boundary.
+Traceable information that may support, weaken, contradict, or leave unresolved a Validation Claim. Potential sources include supplied test definitions, assertions, expected outcomes, and derived graph-query findings — subject to the Analysis Signal boundary.
 
-Externally supplied execution information is source input, not the same thing as validation evidence discovered through UKG analysis. Evidence is not automatically sufficient merely because it exists; a query result, graph path, or successful Cypher execution is not sufficiency by itself. The exact evidence model and sufficiency criteria are deferred.
+Externally supplied runtime observations are outside the current prototype scope (ADR-0023); their absence is not evidence of absence and must not be replaced with fabricated execution results. A query result, graph path, or successful Cypher execution is not sufficiency by itself. The exact evidence model and sufficiency criteria are deferred.
 
 ## Analysis Signal
 
@@ -209,7 +219,7 @@ Candidate Relationship (pre-analysis hypothesis) ≠ Analytical Validation Relat
 
 ## Analysis Scope
 
-The analysis unit, modeled as a declared scope rather than a permanently isolated BPMN artifact. V0 is centered on **one Target Process at one declared authoritative revision**, plus explicitly supplied contained/subordinate process structures and called/reused supporting Processes, the scenario set and test case set declared for the scope, and associated evidence.
+The analysis unit, modeled as a declared scope rather than a permanently isolated BPMN artifact. V0 is centered on **one Target Process at one declared authoritative revision**, plus explicitly supplied contained/subordinate process structures and called/reused supporting Processes, and the declared scenario set and test case set. External runtime observations are not part of the current scope.
 
 Declared membership is authoritative and is owned by the external subsystem; the service must not silently expand it. The concept must not preclude later composite or application-level scopes (ADR-0007, ADR-0013).
 
@@ -331,5 +341,6 @@ The following are deliberately **not** defined yet; do not introduce stabilizing
 - UKG physical version-isolation/versioning mechanics (snapshot vs delta), retention policy, and analysis-result caching;
 - identifier formats, UUID schemes, database keys, content-hash algorithms, and analysis-method version registration;
 - physical analysis-result storage, retention/deletion, and whether intermediate reasoning artifacts are persisted;
+- external test execution and runtime observation ingestion (future extension; see ADR-0023);
 - whether/how established validation relationships are materialised in the UKG, results, or another mechanism;
 - reusable scenarios/tests across processes, composite multi-process and application-level scope design, and the abstractions (e.g. substitutable Analysis Scope) that will support them.

@@ -2,7 +2,7 @@
 
 - **Updated:** 2026-12-01
 - **Status:** concluded — Scope & System Boundary (Q1–Q11 answered); Steps 0–2 (graph documentation, domain/request/state contracts, deterministic source-graph extraction) are complete. Fixture integration, UKG construction/querying, orchestration, CLI, and REST remain unimplemented.
-- **Purpose:** durable state so a later session can resume without rereading the conversation. Sources of truth remain `README.md`, `CONTEXT.md`, `docs/vertical-slice-v0.md`, and `docs/adr/`.
+- **Purpose:** durable state so a later session can resume without rereading the conversation. Sources of truth remain `README.md`, `CONTEXT.md`, `docs/vertical-slice-v0.md`, `docs/project-state-handoff.md`, and `docs/adr/`.
 
 ## Confirmed decisions
 
@@ -22,10 +22,12 @@
 | Completed results are immutable, run-addressable research state; failed runs keep metadata only; results are not external links | ADR-0011 |
 | UKG is an explicit integrated graph of three source KGs; Cypher findings are not evidence; version-isolated queries | ADR-0021 |
 | UKG identity includes artifact content hashes + construction version; analysis method version is separate | ADR-0022 |
+| External runtime observations excluded from current prototype; three source artifacts only; graph-derived evidence remains in scope | ADR-0023 |
+| UKG construction by integration is distinct from read-only Cypher analysis of the constructed UKG | ADR-0021 clarification |
 
 ## Terms established
 
-Analysis Scope, Owning Process, Analysis Request, Analysis Result, Artifact Identity, Artifact Version, Artifact Content State, Artifact Processing Status, UKG Version, UKG Construction Version, Analysis Method Version, Analysis Run, Analysis Core, Evaluation Harness, End User, Researcher, Evaluation Ground Truth, Input Failure, Completed Analysis, Execution Failure, Request-Level Fatal Failure, Input Diagnostic, Structural Traceability, Analysis Reproducibility, External Scenario–Test Link, Request/Correlation Identifier, Model KG, Scenario KG, Test KG, Knowledge Graph Integration, Graph Query Finding, Validation Evidence Candidate, provisional gap-situation names.
+Analysis Scope, Owning Process, Analysis Request, Analysis Result, Artifact Identity, Artifact Version, Artifact Content State, Artifact Processing Status, UKG Version, UKG Construction Version, Analysis Method Version, Analysis Run, Analysis Core, Evaluation Harness, End User, Researcher, Evaluation Ground Truth, Input Failure, Completed Analysis, Execution Failure, Request-Level Fatal Failure, Input Diagnostic, Structural Traceability, Analysis Reproducibility, External Scenario–Test Link, Request/Correlation Identifier, Model KG, Scenario KG, Test KG, Knowledge Graph Integration, Graph Query Finding, Validation Evidence Candidate, Test Case Definition, External Test Execution, External Runtime Observation, Graph-Derived Behavioral Evidence, provisional gap-situation names.
 
 ## Open / deferred (not decided)
 
@@ -48,10 +50,11 @@ Analysis Scope, Owning Process, Analysis Request, Analysis Result, Artifact Iden
 
 ## Working notes
 
-- Baseline commit `f2e8933` contains Step 1. Step 2 implementation and documentation changes are uncommitted.
+- Baseline commit `ba6c9d6` contains Steps 1–2 and the `SourceKnowledgeGraphBuilder` rename. The external-runtime-observation removal (ADR-0023) is uncommitted.
 - Domain Concepts & Ubiquitous Language Grill is closed; see `docs/domain-concepts-summary.md` and ADR-0012–0015.
 - Prototype Architectural Baseline Grill is closed; see `docs/prototype-architecture-baseline.md` and ADR-0016–0020.
-- Graph-oriented vertical-slice Step 0 is complete; see `docs/vertical-slice-v0.md` and ADR-0021–0022.
+- Graph-oriented vertical-slice Step 0 is complete; see `docs/vertical-slice-v0.md` and ADR-0021–0023.
 - Step 1 is complete: domain artifact/graph/analysis records; parse-free Analysis Request validation; deterministic content hashing and UKG state identity.
-- Step 2 is complete: deterministic BPMN/Gherkin/Test extraction into three source graphs, execution-observation association, artifact processing records/diagnostics; see `docs/source-kg-extraction-v0.md`. Fixture integration, Neo4j graph/query persistence, orchestration, CLI, and REST remain unimplemented.
+- Step 2 is complete: deterministic BPMN/Gherkin/Test extraction into three source graphs, artifact processing records/diagnostics; see `docs/source-kg-extraction-v0.md`. External runtime observations are out of current scope (ADR-0023). Fixture integration, Neo4j graph/query persistence, orchestration, CLI, and REST remain unimplemented.
+- Durable handoff for a context reset: `docs/project-state-handoff.md`.
 - `Dataset/` and research-library binaries are git-ignored; `resource-structure.txt` is now tracked (stale UTF-16 inventory).

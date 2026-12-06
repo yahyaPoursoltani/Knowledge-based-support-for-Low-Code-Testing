@@ -2,8 +2,8 @@
 
 - **Status:** Step 2 implemented. Steps 3–7 are not implemented.
 - **Date:** 2026-12-01
-- **Scope:** Deterministic structural extraction from BPMN XML, per-scenario Gherkin snippets, Test JSON, and optional execution observations.
-- **Authority:** ADR-0006, ADR-0009, ADR-0013, ADR-0016, ADR-0018, ADR-0021, ADR-0022; `docs/vertical-slice-v0.md`.
+- **Scope:** Deterministic structural extraction from BPMN XML, per-scenario Gherkin snippets, and Test JSON.
+- **Authority:** ADR-0006, ADR-0009, ADR-0013, ADR-0016, ADR-0018, ADR-0021, ADR-0022, ADR-0023; `docs/vertical-slice-v0.md`.
 
 ## What this step does and does not do
 
@@ -13,14 +13,13 @@ Step 2 builds three distinguishable source graph representations:
 BPMN XML             -> ModelGraph
 Gherkin scenario     -> ScenarioGraph
 Test JSON artifact   -> TestGraph
-optional observations -> TestExecution records inside TestGraph
 ```
 
 It also produces `ArtifactState` processing records and artifact-level diagnostics.
 
 ## Terminology
 
-The **Source Knowledge Graph Builder** (`SourceKnowledgeGraphBuilder`) coordinates source artifact processing and the construction of the Model KG, Scenario KG, and Test KG. The term *Builder* describes its domain responsibility and does **not** imply the GoF Builder design pattern. Knowledge extraction and knowledge graph construction remain conceptually distinct responsibilities.
+The **Source Knowledge Graph Builder** (`SourceKnowledgeGraphBuilder`) coordinates source artifact processing and the construction of the Model KG, Scenario KG, and Test KG. It depends on exactly three parsers: BPMN, Gherkin, and Test JSON. The term *Builder* describes its domain responsibility and does **not** imply the GoF Builder design pattern. Knowledge extraction and knowledge graph construction remain conceptually distinct responsibilities.
 
 The builder does **not** perform:
 
@@ -107,15 +106,9 @@ A Scenario is not required to contain all three clause types. Scenario Outline s
 - Malformed JSON, missing name, wrong field types, empty actions/expressions produce artifact-level diagnostics.
 - This is **not** the final Camunda/CPT contract.
 
-## Execution observations
+## External runtime observations
 
-Observations remain optional source information and are never automatically validation evidence.
-
-- The observation's own revision and the referenced Test Case revision are distinct fields.
-- An observation is associated only when both its `test_id` and `test_revision` match a graph-represented supplied Test Case.
-- Unknown test, revision mismatch, incomplete fields, duplicate observation identity, malformed JSON, or an unrepresented test produce diagnostic-only processing; no `TestExecution` is created.
-- A supplied `outcome` string is preserved when present; raw observation content is retained on the `TestExecution`.
-- A passed observation does not by itself validate any Scenario.
+External test execution and runtime-observation ingestion are outside the current prototype scope and deferred to future work (ADR-0023). They are not accepted input, are not represented in the Test KG, and must not be replaced with fabricated execution results. Graph-derived behavioral evidence remains in scope and is discovered later from the UKG.
 
 ## Artifact processing and diagnostics
 
@@ -128,10 +121,10 @@ SourceKnowledgeGraphBuildResult(
 )
 ```
 
-- Every supplied BPMN/scenario/test/observation artifact receives an `ArtifactState`.
+- Every supplied BPMN/scenario/test artifact receives an `ArtifactState`.
 - Statuses distinguish `GRAPH_REPRESENTED` from `DIAGNOSTIC_ONLY` (and the enum supports supplied/parsed/unprocessed for later steps).
 - Request-validation diagnostics are reused, not duplicated: `SourceKnowledgeGraphBuildResult.diagnostics` contains only new construction diagnostics; prior validation diagnostics are attached to the relevant artifact state.
-- BPMN structural failure is fatal for source KG construction and raises `BpmnParseError`. Scenario/Test/observation failures are best-effort artifact diagnostics.
+- BPMN structural failure is fatal for source KG construction and raises `BpmnParseError`. Scenario/Test failures are best-effort artifact diagnostics.
 - Output collections are ordered deterministically; artifact collection order does not change constructed output.
 
 ## Deterministic graph-element identity
@@ -145,16 +138,14 @@ model/<bpmn-artifact-id>@<revision>/flow/<local-flow-id>
 scenario/<scenario-id>@<revision>/step/<zero-based-position>
 test/<test-id>@<revision>/step/<zero-based-position>
 test/<test-id>@<revision>/assertion/<zero-based-position>
-test/<test-id>@<revision>/execution/<observation-id>@<observation-revision>
 ```
 
-Original BPMN element/flow IDs, Test local step/assertion IDs, and observation IDs are retained in `source_local_id` where available. These IDs are not Neo4j physical identities or UKG-version isolation; those remain Step 4 concerns.
+Original BPMN element/flow IDs and Test local step/assertion IDs are retained in `source_local_id` where available. These IDs are not Neo4j physical identities or UKG-version isolation; those remain Step 4 concerns.
 
 ## Step 1 contract corrections applied
 
-- **C1:** execution observations now check the referenced Test Case revision; mismatches are diagnostics and are never associated with a different revision.
-- **C2:** duplicate observation identity entries are included in deterministic order using content hashes in the UKG state key; no order-dependent first-wins behaviour.
-- **C3:** non-text runtime content/identity fields are contract failures; empty but correctly typed Scenario/Test content remains best-effort diagnostic; accepted requests remain state-key computable.
+- **C1/C2:** removed with the external runtime-observation capability by ADR-0023.
+- **C3:** non-text artifact content/identity fields are contract failures; empty but correctly typed Scenario/Test content remains best-effort diagnostic; accepted requests remain state-key computable.
 - **C4:** deterministic graph-element identities prevent step/assertion/model collisions across artifacts, revisions, and kinds.
 - **C5:** whitespace-only required scope/target/artifact identities and revisions are rejected; raw content is never trimmed before hashing.
 
@@ -165,8 +156,7 @@ Original BPMN element/flow IDs, Test local step/assertion IDs, and observation I
 
 - `loan-approval.bpmn` — BPMN XML with standard BPMN DI for bpmn.io/Camunda Modeler;
 - `scenario.feature`;
-- `test-case.json`;
-- `execution-observation.json`.
+- `test-case.json`.
 
 The BPMN DI is presentation metadata only; the parser extracts direct process
 flow elements and sequence flows, not diagram shapes/edges.
@@ -175,9 +165,10 @@ flow elements and sequence flows, not diagram shapes/edges.
 
 - No UKG, integration mappings, Cypher, persistence, orchestration, CLI, or REST.
 - Scenario Outline, Background, and nested BPMN subprocess extraction are deferred.
-- Test JSON and observation formats are temporary.
+- Test JSON format is temporary.
+- External test execution/runtime observations are deferred (ADR-0023).
 - Semantic interpretation, alignment, LLM extraction, evidence sufficiency, and validation conclusions are deferred.
 
 ## Tests
 
-Unit tests cover the supported subsets, all five corrections, provenance, deterministic identities, artifact inventory, best-effort diagnostics, and architecture boundaries. They do not require Neo4j.
+Unit tests cover the supported subsets, applicable contract corrections, provenance, deterministic identities, artifact inventory, best-effort diagnostics, and architecture boundaries. They do not require Neo4j.

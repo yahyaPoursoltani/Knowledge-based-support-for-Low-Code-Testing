@@ -15,7 +15,6 @@ from validation_service.domain.artifacts import (
     AnalysisScope,
     ArtifactKind,
     Diagnostic,
-    ExecutionObservation,
     RawArtifact,
     TargetProcessRef,
 )
@@ -33,7 +32,6 @@ class AnalysisRequest:
     bpmn: RawArtifact
     scenarios: tuple[RawArtifact, ...]
     test_cases: tuple[RawArtifact, ...]
-    execution_observations: tuple[ExecutionObservation, ...] = ()
     request_id: str | None = None
 
 
@@ -187,114 +185,11 @@ def validate_analysis_request(request: AnalysisRequest) -> RequestValidation:
                 seen=seen,
             )
 
-    test_revisions: dict[str, set[str]] = {}
-    for test_case in test_cases if isinstance(test_cases, (tuple, list)) else ():
-        if (
-            isinstance(test_case, RawArtifact)
-            and isinstance(test_case.kind, ArtifactKind)
-            and test_case.kind is ArtifactKind.TEST_CASE
-            and _is_identifier(test_case.artifact_id)
-            and _is_identifier(test_case.revision)
-        ):
-            test_revisions.setdefault(test_case.artifact_id, set()).add(
-                test_case.revision
-            )
-
-    observations = request.execution_observations
-    if not isinstance(observations, (tuple, list)):
-        errors.append("execution_observations must be a collection")
-    else:
-        observation_ids: set[str] = set()
-        for index, observation in enumerate(observations):
-            label = f"execution_observations[{index}]"
-            if not isinstance(observation, ExecutionObservation):
-                errors.append(f"{label} must be an ExecutionObservation")
-                continue
-
-            fields = (
-                observation.observation_id,
-                observation.test_id,
-                observation.test_revision,
-                observation.revision,
-                observation.content,
-            )
-            if not all(_is_content(value) for value in fields):
-                errors.append(f"{label} fields must all be text")
-                continue
-
-            missing = [
-                field
-                for field, value in (
-                    ("observation_id", observation.observation_id),
-                    ("test_id", observation.test_id),
-                    ("test_revision", observation.test_revision),
-                    ("revision", observation.revision),
-                    ("content", observation.content),
-                )
-                if not _is_identifier(value)
-            ]
-            if missing:
-                diagnostics.append(
-                    Diagnostic(
-                        code="incomplete_execution_observation",
-                        message=f"{label} is missing: {', '.join(missing)}",
-                        artifact_kind=ArtifactKind.EXECUTION_OBSERVATION,
-                        artifact_id=observation.observation_id or None,
-                        revision=observation.revision or None,
-                    )
-                )
-                continue
-
-            if observation.observation_id in observation_ids:
-                diagnostics.append(
-                    Diagnostic(
-                        code="duplicate_execution_observation",
-                        message=(
-                            f"duplicate execution observation "
-                            f"{observation.observation_id}"
-                        ),
-                        artifact_kind=ArtifactKind.EXECUTION_OBSERVATION,
-                        artifact_id=observation.observation_id,
-                        revision=observation.revision,
-                    )
-                )
-                continue
-            observation_ids.add(observation.observation_id)
-
-            if observation.test_id not in test_revisions:
-                diagnostics.append(
-                    Diagnostic(
-                        code="unknown_test_for_observation",
-                        message=(
-                            f"{label} references test {observation.test_id!r}, "
-                            "which is not declared in this request"
-                        ),
-                        artifact_kind=ArtifactKind.EXECUTION_OBSERVATION,
-                        artifact_id=observation.observation_id,
-                        revision=observation.revision,
-                    )
-                )
-            elif observation.test_revision not in test_revisions[observation.test_id]:
-                diagnostics.append(
-                    Diagnostic(
-                        code="execution_observation_test_revision_mismatch",
-                        message=(
-                            f"{label} references test {observation.test_id!r} "
-                            f"revision {observation.test_revision!r}, which is not "
-                            "a supplied revision of that test"
-                        ),
-                        artifact_kind=ArtifactKind.EXECUTION_OBSERVATION,
-                        artifact_id=observation.observation_id,
-                        revision=observation.revision,
-                    )
-                )
-
     return RequestValidation(errors=tuple(errors), diagnostics=tuple(diagnostics))
 
 
 __all__ = [
     "AnalysisRequest",
-    "ExecutionObservation",
     "RawArtifact",
     "RequestValidation",
     "validate_analysis_request",

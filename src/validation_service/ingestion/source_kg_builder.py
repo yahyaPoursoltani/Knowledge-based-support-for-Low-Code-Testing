@@ -7,7 +7,7 @@ UKG, execute Cypher, or perform requirements validation.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from validation_service.domain.artifacts import (
     AnalysisScope,
@@ -16,8 +16,6 @@ from validation_service.domain.artifacts import (
     ArtifactProcessingStatus,
     ArtifactState,
     Diagnostic,
-    ExecutionObservation,
-    Provenance,
     RawArtifact,
 )
 from validation_service.domain.graph import (
@@ -25,18 +23,15 @@ from validation_service.domain.graph import (
     Scenario,
     ScenarioGraph,
     TestCase,
-    TestExecution,
     TestGraph,
 )
 from validation_service.domain.hashing import sha256_content_hash
 from validation_service.ingestion.contracts import (
     ArtifactParseError,
     BpmnParser,
-    ExecutionObservationParser,
     GherkinParser,
     TestCaseParser,
 )
-from validation_service.ingestion.identities import execution_id
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,26 +97,6 @@ def _sort_key(diagnostic: Diagnostic) -> tuple[str, str, str, str, str]:
     )
 
 
-def _add_observation_diagnostic(
-    diagnostics: list[Diagnostic],
-    new_diagnostics: list[Diagnostic],
-    observation: ExecutionObservation,
-    code: str,
-    message: str,
-) -> None:
-    if _has_code(tuple(diagnostics), code, observation.observation_id):
-        return
-    diagnostic = _diagnostic(
-        code,
-        message,
-        ArtifactKind.EXECUTION_OBSERVATION,
-        observation.observation_id,
-        observation.revision,
-    )
-    diagnostics.append(diagnostic)
-    new_diagnostics.append(diagnostic)
-
-
 class SourceKnowledgeGraphBuilder:
     """Coordinate source artifact processing and construct source knowledge graphs.
 
@@ -136,12 +111,10 @@ class SourceKnowledgeGraphBuilder:
         bpmn_parser: BpmnParser,
         gherkin_parser: GherkinParser,
         test_case_parser: TestCaseParser,
-        observation_parser: ExecutionObservationParser,
     ) -> None:
         self._bpmn_parser = bpmn_parser
         self._gherkin_parser = gherkin_parser
         self._test_case_parser = test_case_parser
-        self._observation_parser = observation_parser
 
     def build(
         self,
@@ -150,13 +123,12 @@ class SourceKnowledgeGraphBuilder:
         bpmn: RawArtifact,
         scenarios: tuple[RawArtifact, ...],
         test_cases: tuple[RawArtifact, ...],
-        observations: tuple[ExecutionObservation, ...] = (),
         prior_diagnostics: tuple[Diagnostic, ...] = (),
     ) -> SourceKnowledgeGraphBuildResult:
         """Build source graphs and artifact processing records.
 
-        BPMN structural failures raise ``BpmnParseError``. Scenario/Test/observation
-        failures are recorded as artifact diagnostics. ``prior_diagnostics`` are
+        BPMN structural failures raise ``BpmnParseError``. Scenario/Test failures
+        are recorded as artifact diagnostics. ``prior_diagnostics`` are
         request-validation diagnostics, reused rather than duplicated.
         """
         model_graph = self._bpmn_parser.parse(bpmn, scope)
@@ -298,149 +270,9 @@ class SourceKnowledgeGraphBuilder:
                 )
             )
 
-        observation_counts: dict[str, int] = {}
-        for observation in observations:
-            observation_counts[observation.observation_id] = (
-                observation_counts.get(observation.observation_id, 0) + 1
-            )
-
-        executions: dict[tuple[str, str], list[TestExecution]] = {}
-        for observation in observations:
-            identity = ArtifactIdentity(
-                ArtifactKind.EXECUTION_OBSERVATION,
-                observation.observation_id,
-                observation.revision,
-            )
-            content_hash = sha256_content_hash(observation.content)
-            prior = _prior_for(
-                prior_diagnostics,
-                ArtifactKind.EXECUTION_OBSERVATION,
-                observation.observation_id,
-                observation.revision,
-            )
-            diagnostics = list(prior)
-            diagnostic_only = bool(prior)
-
-            if not all(
-                isinstance(value, str) and value.strip()
-                for value in (
-                    observation.observation_id,
-                    observation.test_id,
-                    observation.test_revision,
-                    observation.revision,
-                    observation.content,
-                )
-            ):
-                diagnostic_only = True
-                _add_observation_diagnostic(
-                    diagnostics,
-                    new_diagnostics,
-                    observation,
-                    "incomplete_execution_observation",
-                    "execution observation is incomplete",
-                )
-
-            if observation_counts.get(observation.observation_id, 0) > 1:
-                diagnostic_only = True
-                duplicate_prior = next(
-                    (
-                        diagnostic
-                        for diagnostic in prior_diagnostics
-                        if diagnostic.code == "duplicate_execution_observation"
-                        and diagnostic.artifact_id == observation.observation_id
-                    ),
-                    None,
-                )
-                if duplicate_prior is not None:
-                    if duplicate_prior not in diagnostics:
-                        diagnostics.append(duplicate_prior)
-                else:
-                    _add_observation_diagnostic(
-                        diagnostics,
-                        new_diagnostics,
-                        observation,
-                        "duplicate_execution_observation",
-                        "duplicate execution observation identity",
-                    )
-
-            test_key = (observation.test_id, observation.test_revision)
-            if not diagnostic_only and test_key not in parsed_tests:
-                diagnostic_only = True
-                _add_observation_diagnostic(
-                    diagnostics,
-                    new_diagnostics,
-                    observation,
-                    "test_case_not_graph_represented",
-                    "referenced test case revision is not represented by a source graph",
-                )
-
-            outcome: str | None = None
-            if not diagnostic_only:
-                try:
-                    outcome = self._observation_parser.parse(observation)
-                except ArtifactParseError as exc:
-                    diagnostic_only = True
-                    _add_observation_diagnostic(
-                        diagnostics,
-                        new_diagnostics,
-                        observation,
-                        exc.code,
-                        exc.message,
-                    )
-
-            if diagnostic_only:
-                artifact_states.append(
-                    ArtifactState(
-                        identity=identity,
-                        content_hash=content_hash,
-                        status=ArtifactProcessingStatus.DIAGNOSTIC_ONLY,
-                        diagnostics=tuple(diagnostics),
-                    )
-                )
-                continue
-
-            file_provenance = Provenance(
-                artifact=ArtifactIdentity(
-                    ArtifactKind.EXECUTION_OBSERVATION,
-                    observation.observation_id,
-                    observation.revision,
-                ),
-                content_hash=content_hash,
-            )
-            execution = TestExecution(
-                execution_id=execution_id(
-                    observation.test_id,
-                    observation.test_revision,
-                    observation.observation_id,
-                    observation.revision,
-                ),
-                test_id=observation.test_id,
-                test_revision=observation.test_revision,
-                observation_revision=observation.revision,
-                outcome=outcome,
-                content=observation.content,
-                provenance=file_provenance,
-                source_local_id=observation.observation_id,
-            )
-            executions.setdefault(test_key, []).append(execution)
-            artifact_states.append(
-                ArtifactState(
-                    identity=identity,
-                    content_hash=content_hash,
-                    status=ArtifactProcessingStatus.GRAPH_REPRESENTED,
-                    diagnostics=tuple(diagnostics),
-                )
-            )
-
-        updated_tests: list[TestCase] = []
-        for key, test_case in sorted(parsed_tests.items()):
-            test_executions = tuple(
-                sorted(
-                    executions.get(key, ()),
-                    key=lambda item: (item.execution_id, item.observation_revision),
-                )
-            )
-            updated_tests.append(replace(test_case, executions=test_executions))
+        updated_tests: list[TestCase] = [
+            test_case for _, test_case in sorted(parsed_tests.items())
+        ]
 
         artifact_states.sort(
             key=lambda state: (

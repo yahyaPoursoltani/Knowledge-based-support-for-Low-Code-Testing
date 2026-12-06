@@ -89,16 +89,6 @@ def _graphs() -> tuple[
     )
 
     assertion = Assertion("A1", "outcome is approved", test_provenance)
-    execution = graph_records.TestExecution(
-        "E1",
-        "T1",
-        "r1",
-        "r1",
-        "passed",
-        '{"outcome": "passed"}',
-        test_provenance,
-        "E1",
-    )
     test_case = graph_records.TestCase(
         test_id="T1",
         revision="r1",
@@ -107,7 +97,6 @@ def _graphs() -> tuple[
             graph_records.TestStep("T1-step", 0, "complete eligibility", test_provenance),
         ),
         assertions=(assertion,),
-        executions=(execution,),
         provenance=test_provenance,
     )
     test_graph = graph_records.TestGraph((test_case,))

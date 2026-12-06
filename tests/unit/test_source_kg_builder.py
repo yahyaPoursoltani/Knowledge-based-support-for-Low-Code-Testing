@@ -1,12 +1,13 @@
-﻿"""Source KG construction and artifact-processing visibility tests."""
+"""Source KG construction and artifact-processing visibility tests."""
 
 from __future__ import annotations
+
+import inspect
 
 import pytest
 
 from validation_service.application.request import (
     AnalysisRequest,
-    ExecutionObservation,
     RawArtifact,
     validate_analysis_request,
 )
@@ -17,9 +18,6 @@ from validation_service.domain.artifacts import (
     TargetProcessRef,
 )
 from validation_service.infrastructure.parsers.bpmn_xml import ElementTreeBpmnParser
-from validation_service.infrastructure.parsers.execution_observation import (
-    JsonExecutionObservationParser,
-)
 from validation_service.infrastructure.parsers.gherkin import LineGherkinParser
 from validation_service.infrastructure.parsers.test_json import JsonTestCaseParser
 from validation_service.ingestion.contracts import BpmnParseError
@@ -49,7 +47,6 @@ def _source_kg_builder() -> SourceKnowledgeGraphBuilder:
         bpmn_parser=ElementTreeBpmnParser(),
         gherkin_parser=LineGherkinParser(),
         test_case_parser=JsonTestCaseParser(),
-        observation_parser=JsonExecutionObservationParser(),
     )
 
 
@@ -57,7 +54,6 @@ def _request(
     *,
     scenarios: tuple[RawArtifact, ...] | None = None,
     test_cases: tuple[RawArtifact, ...] | None = None,
-    observations: tuple[ExecutionObservation, ...] = (),
     bpmn_content: str = BPMN_XML,
 ) -> AnalysisRequest:
     return AnalysisRequest(
@@ -69,7 +65,6 @@ def _request(
         test_cases=test_cases
         if test_cases is not None
         else (RawArtifact(ArtifactKind.TEST_CASE, "T1", "r1", TEST_JSON),),
-        execution_observations=observations,
     )
 
 
@@ -81,30 +76,20 @@ def _build(request: AnalysisRequest):
         bpmn=request.bpmn,
         scenarios=request.scenarios,
         test_cases=request.test_cases,
-        observations=request.execution_observations,
         prior_diagnostics=validation.diagnostics,
     )
 
 
 def test_source_kg_build_builds_all_three_source_graphs_and_inventory() -> None:
-    observation = ExecutionObservation(
-        "O1", "T1", "r1", "r1", '{"outcome": "passed"}'
-    )
-    result = _build(_request(observations=(observation,)))
+    result = _build(_request())
 
     assert result.model_graph.process_model.bpmn_internal_process_id == "xml-process-1"
     assert len(result.scenario_graph.scenarios) == 1
     assert len(result.test_graph.test_cases) == 1
-    execution = result.test_graph.test_cases[0].executions[0]
-    assert execution.test_revision == "r1"
-    assert execution.observation_revision == "r1"
-    assert execution.outcome == "passed"
-    assert execution.content == '{"outcome": "passed"}'
     assert {state.identity.kind for state in result.artifact_states} == {
         ArtifactKind.BPMN,
         ArtifactKind.SCENARIO,
         ArtifactKind.TEST_CASE,
-        ArtifactKind.EXECUTION_OBSERVATION,
     }
     assert all(
         state.status is ArtifactProcessingStatus.GRAPH_REPRESENTED
@@ -113,33 +98,21 @@ def test_source_kg_build_builds_all_three_source_graphs_and_inventory() -> None:
     assert result.diagnostics == ()
 
 
-def test_observation_revision_mismatch_is_not_associated_and_not_duplicated() -> None:
-    observation = ExecutionObservation(
-        "O1", "T1", "r2", "r1", '{"outcome": "passed"}'
-    )
-    request = _request(observations=(observation,))
-    validation = validate_analysis_request(request)
-
-    result = _source_kg_builder().build(
-        scope=request.scope,
-        bpmn=request.bpmn,
-        scenarios=request.scenarios,
-        test_cases=request.test_cases,
-        observations=request.execution_observations,
-        prior_diagnostics=validation.diagnostics,
-    )
-
-    assert result.test_graph.test_cases[0].executions == ()
-    observation_state = next(
-        state
-        for state in result.artifact_states
-        if state.identity.kind is ArtifactKind.EXECUTION_OBSERVATION
-    )
-    assert observation_state.status is ArtifactProcessingStatus.DIAGNOSTIC_ONLY
-    assert [diagnostic.code for diagnostic in observation_state.diagnostics] == [
-        "execution_observation_test_revision_mismatch"
+def test_source_kg_builder_requires_only_the_three_source_parsers() -> None:
+    parameters = inspect.signature(SourceKnowledgeGraphBuilder.__init__).parameters
+    assert list(parameters) == [
+        "self",
+        "bpmn_parser",
+        "gherkin_parser",
+        "test_case_parser",
     ]
-    assert result.diagnostics == ()  # validation diagnostic is not duplicated
+
+
+def test_source_kg_build_does_not_require_runtime_execution_information() -> None:
+    result = _build(_request())
+
+    assert len(result.artifact_states) == 3
+    assert not hasattr(result.test_graph.test_cases[0], "executions")
 
 
 def test_malformed_scenario_is_diagnostic_only_while_valid_scenario_survives() -> None:
@@ -182,7 +155,6 @@ def test_empty_scenario_content_uses_existing_validation_diagnostic() -> None:
         bpmn=request.bpmn,
         scenarios=request.scenarios,
         test_cases=request.test_cases,
-        observations=request.execution_observations,
         prior_diagnostics=validation.diagnostics,
     )
 
@@ -218,82 +190,6 @@ def test_malformed_test_is_diagnostic_only() -> None:
     assert [diagnostic.code for diagnostic in result.diagnostics] == [
         "malformed_test_json"
     ]
-
-
-def test_observation_for_unrepresented_test_is_diagnostic_only() -> None:
-    request = _request(
-        test_cases=(RawArtifact(ArtifactKind.TEST_CASE, "T1", "r1", ""),),
-        observations=(
-            ExecutionObservation("O1", "T1", "r1", "r1", '{"outcome": "passed"}'),
-        ),
-    )
-    validation = validate_analysis_request(request)
-
-    result = _source_kg_builder().build(
-        scope=request.scope,
-        bpmn=request.bpmn,
-        scenarios=request.scenarios,
-        test_cases=request.test_cases,
-        observations=request.execution_observations,
-        prior_diagnostics=validation.diagnostics,
-    )
-
-    assert result.test_graph.test_cases == ()
-    assert [diagnostic.code for diagnostic in result.diagnostics] == [
-        "test_case_not_graph_represented"
-    ]
-
-
-def test_malformed_observation_payload_is_diagnostic_only() -> None:
-    request = _request(
-        observations=(
-            ExecutionObservation("O1", "T1", "r1", "r1", "not-json"),
-        )
-    )
-
-    result = _build(request)
-
-    assert result.test_graph.test_cases[0].executions == ()
-    state = next(
-        state
-        for state in result.artifact_states
-        if state.identity.kind is ArtifactKind.EXECUTION_OBSERVATION
-    )
-    assert state.status is ArtifactProcessingStatus.DIAGNOSTIC_ONLY
-    assert [diagnostic.code for diagnostic in result.diagnostics] == [
-        "malformed_execution_json"
-    ]
-
-
-def test_duplicate_observation_is_visible_and_not_associated() -> None:
-    observations = (
-        ExecutionObservation("O1", "T1", "r1", "r1", '{"value": 1}'),
-        ExecutionObservation("O1", "T1", "r1", "r1", '{"value": 2}'),
-    )
-    request = _request(observations=observations)
-    validation = validate_analysis_request(request)
-
-    result = _source_kg_builder().build(
-        scope=request.scope,
-        bpmn=request.bpmn,
-        scenarios=request.scenarios,
-        test_cases=request.test_cases,
-        observations=request.execution_observations,
-        prior_diagnostics=validation.diagnostics,
-    )
-
-    observation_states = [
-        state
-        for state in result.artifact_states
-        if state.identity.kind is ArtifactKind.EXECUTION_OBSERVATION
-    ]
-    assert len(observation_states) == 2
-    assert all(
-        state.status is ArtifactProcessingStatus.DIAGNOSTIC_ONLY
-        for state in observation_states
-    )
-    assert result.test_graph.test_cases[0].executions == ()
-    assert result.diagnostics == ()
 
 
 def test_source_kg_build_is_collection_order_independent() -> None:
@@ -336,4 +232,3 @@ def test_bpmn_failure_is_fatal_for_source_kg_build() -> None:
                 )
             )
         )
-

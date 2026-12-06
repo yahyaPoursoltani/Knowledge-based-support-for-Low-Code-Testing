@@ -13,7 +13,6 @@ from pathlib import Path
 
 from validation_service.application.request import (
     AnalysisRequest,
-    ExecutionObservation,
     RawArtifact,
     validate_analysis_request,
 )
@@ -24,9 +23,6 @@ from validation_service.domain.artifacts import (
     TargetProcessRef,
 )
 from validation_service.infrastructure.parsers.bpmn_xml import ElementTreeBpmnParser
-from validation_service.infrastructure.parsers.execution_observation import (
-    JsonExecutionObservationParser,
-)
 from validation_service.infrastructure.parsers.gherkin import LineGherkinParser
 from validation_service.infrastructure.parsers.test_json import JsonTestCaseParser
 from validation_service.ingestion.source_kg_builder import SourceKnowledgeGraphBuilder
@@ -77,15 +73,6 @@ def main() -> None:
                 content=_read("test-case.json"),
             ),
         ),
-        execution_observations=(
-            ExecutionObservation(
-                observation_id="O1",
-                test_id="T1",
-                test_revision="r1",
-                revision="r1",
-                content=_read("execution-observation.json"),
-            ),
-        ),
     )
 
     validation = validate_analysis_request(request)
@@ -95,14 +82,12 @@ def main() -> None:
         bpmn_parser=ElementTreeBpmnParser(),
         gherkin_parser=LineGherkinParser(),
         test_case_parser=JsonTestCaseParser(),
-        observation_parser=JsonExecutionObservationParser(),
     )
     source_kg_result = source_kg_builder.build(
         scope=request.scope,
         bpmn=request.bpmn,
         scenarios=request.scenarios,
         test_cases=request.test_cases,
-        observations=request.execution_observations,
         prior_diagnostics=validation.diagnostics,
     )
 
@@ -180,16 +165,6 @@ def main() -> None:
                 f"source_local_id={assertion.source_local_id!r}"
             )
             print(f"    provenance: {_provenance_text(assertion.provenance)}")
-        for execution in test_case.executions:
-            print(
-                "  execution: "
-                f"id={execution.execution_id} "
-                f"test={execution.test_id}@{execution.test_revision} "
-                f"observation_revision={execution.observation_revision} "
-                f"outcome={execution.outcome!r} "
-                f"content={execution.content!r}"
-            )
-            print(f"    provenance: {_provenance_text(execution.provenance)}")
 
     print("\n=== Artifact processing inventory ===")
     for state in source_kg_result.artifact_states:

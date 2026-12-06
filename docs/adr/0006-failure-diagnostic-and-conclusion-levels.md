@@ -1,6 +1,6 @@
 # ADR-0006: Separate request failure, input diagnostics, and research conclusions
 
-- **Status:** Accepted (execution/transport outcomes clarified by ADR-0008: execution failure is distinct from artifact-level deficiency)
+- **Status:** Accepted (execution/transport outcomes clarified by ADR-0008: execution failure is distinct from artifact-level deficiency; runtime-observation input is out of current prototype scope per ADR-0023, while the missing-evidence principle remains)
 - **Date:** 2026-10-26
 - **Scope:** Knowledge-Based Validation Service (thesis implementation)
 

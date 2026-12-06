@@ -126,33 +126,14 @@ class Assertion:
 
 
 @dataclass(frozen=True, slots=True)
-class TestExecution:
-    """An optional supplied execution observation for a test case.
-
-    The observation's own revision and the referenced Test Case revision remain
-    distinct.
-    """
-
-    execution_id: str
-    test_id: str
-    test_revision: str
-    observation_revision: str
-    outcome: str | None
-    content: str
-    provenance: Provenance
-    source_local_id: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
 class TestCase:
-    """A test definition representation, distinct from its executions."""
+    """A test definition representation; external executions are out of V0 scope."""
 
     test_id: str
     revision: str
     name: str
     steps: tuple[TestStep, ...]
     assertions: tuple[Assertion, ...]
-    executions: tuple[TestExecution, ...]
     provenance: Provenance
     inputs: tuple[str, ...] = ()
     preconditions: tuple[str, ...] = ()
@@ -222,7 +203,6 @@ __all__ = [
     "ScenarioGraph",
     "ScenarioStep",
     "TestCase",
-    "TestExecution",
     "TestGraph",
     "TestStep",
     "UkgGraph",

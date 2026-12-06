@@ -1,17 +1,22 @@
 # AGENTS.md
 
 ## Current state
-- Steps 1–2 are complete: domain artifact/graph/analysis records; request contract + parse-free validation; deterministic content hashing/UKG state key; deterministic BPMN/Gherkin/Test extraction into three source graphs; artifact processing records/diagnostics. Unit tests cover these, including the Step 1 corrections.
+- Steps 1–2 are complete: domain artifact/graph/analysis records; request contract + parse-free validation; deterministic content hashing/UKG state key; deterministic BPMN/Gherkin/Test extraction into three source graphs; artifact processing records/diagnostics. External runtime observations are out of scope (ADR-0023). Unit tests cover these, including the applicable Step 1 corrections.
+- The ADR-0023 scope revision (removing external runtime observations) is uncommitted at the time of this note. See `docs/project-state-handoff.md` before assuming git/working-tree state.
 - Steps 3–7 remain unimplemented: fixture integration, UKG construction, Neo4j graph/query code, orchestration, CLI, REST, evidence discovery, and validation logic.
-- Follow `docs/vertical-slice-v0.md`, `docs/source-kg-extraction-v0.md`, `docs/prototype-architecture-baseline.md`, and ADR-0021/0022 (with ADR-0001–0020). Do not add a final ontology, automatic alignment/Cypher generation, LLM code, or validation conclusions before the relevant implementation/design step.
+- Follow `docs/vertical-slice-v0.md`, `docs/source-kg-extraction-v0.md`, `docs/prototype-architecture-baseline.md`, and ADR-0021/0022/0023 (with ADR-0001–0020). Do not add a final ontology, automatic alignment/Cypher generation, LLM code, or validation conclusions before the relevant implementation/design step.
 - Commands below are verified; use `.venv` and never invent alternatives.
+
+## Architectural constraints
+- The current thesis prototype must remain independent of actual test execution and external runtime observations. Do not introduce execution-observation artifacts, runtime trace ingestion, test execution engines, or pass/fail execution dependencies unless a subsequent explicit architectural decision authorizes them. Graph-derived behavioral evidence remains within scope and must not be confused with external runtime observations.
+- UKG construction and UKG analysis are distinct. Integration constructs an explicit, versioned UKG from Model/Scenario/Test KGs; analytical Cypher queries are read-only consumers of that existing UKG. Do not pre-populate the UKG with validation conclusions, treat integration mappings as established validation relationships, or require queries to mutate the UKG. Analysis results remain separate from the UKG.
 
 ## Environment gotchas
 - Platform is Windows with PowerShell 5.1. `&&` and `||` are unsupported; chain with `; if ($?) { ... }`.
 - The working path contains a space (`D:\PhD Thesis Solution`) — always quote paths.
 - Git repo exists on `main` with commits; keep generated artifacts out of version control via `.gitignore`.
 - Neo4j runs through Docker Compose (`neo4j:2026.05-community`, locally cached). The Python code reads `NEO4J_*` from the process environment (no dotenv dependency). Docker Compose reads `.env` for interpolation; `run.bat` also loads `.env` into the process environment. Export the same values for direct tests/PyCharm.
-- The thesis architecture is UKG-centric: Model KG + Scenario KG + Test KG → integration → UKG → Cypher query findings → provisional evidence → analysis stages. Cypher/driver usage stays in infrastructure; query results are not validation evidence.
+- The thesis architecture is UKG-centric: Model KG + Scenario KG + Test KG → integration → constructed UKG → read-only Cypher analysis → query findings → provisional graph-derived evidence → analysis stages. Cypher/driver usage stays in infrastructure; query results are not validation evidence; queries do not mutate the UKG.
 
 ## Conventions
 - Owner preferences (apply unless the project establishes otherwise):
@@ -94,7 +99,7 @@ Python `src/` layout with the accepted modular layers:
 - `tests/unit/`, `tests/integration/`, `tests/fixtures/`.
 - `data/sample/` — small development fixtures only. `Dataset/` and `Study Resources/` are not package content and must not be scanned by ordinary tests.
 - `pyproject.toml`, `docker-compose.yml`, `.env.example` — project/tooling/Neo4j setup.
-- `docs/adr/`, `docs/prototype-architecture-baseline.md`, `docs/vertical-slice-v0.md`, `docs/source-kg-extraction-v0.md`, `CONTEXT.md`, `README.md` — decisions, approved slice plan, extraction details, terminology.
+- `docs/adr/`, `docs/prototype-architecture-baseline.md`, `docs/vertical-slice-v0.md`, `docs/source-kg-extraction-v0.md`, `docs/project-state-handoff.md`, `CONTEXT.md`, `README.md` — decisions, approved slice plan, extraction details, durable handoff, terminology.
 - Step 1 domain/request/state-key and Step 2 deterministic source-graph extraction are implemented; fixture integration, Neo4j graph/query adapters, orchestration, CLI, and REST are not implemented yet.
 
 No service entrypoint exists yet (no FastAPI app, orchestrator, or vertical slice).

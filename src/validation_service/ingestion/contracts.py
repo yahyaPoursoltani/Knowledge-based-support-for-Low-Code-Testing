@@ -8,11 +8,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from validation_service.domain.artifacts import (
-    AnalysisScope,
-    ExecutionObservation,
-    RawArtifact,
-)
+from validation_service.domain.artifacts import AnalysisScope, RawArtifact
 from validation_service.domain.graph import ModelGraph, Scenario, TestCase
 
 
@@ -50,18 +46,10 @@ class TestCaseParser(Protocol):
         """Parse and return a TestCase or raise ``ArtifactParseError``."""
 
 
-class ExecutionObservationParser(Protocol):
-    """Extract a supplied outcome from an execution observation payload."""
-
-    def parse(self, observation: ExecutionObservation) -> str | None:
-        """Return the supplied outcome, or None when the payload has none."""
-
-
 __all__ = [
     "ArtifactParseError",
     "BpmnParseError",
     "BpmnParser",
-    "ExecutionObservationParser",
     "GherkinParser",
     "TestCaseParser",
 ]

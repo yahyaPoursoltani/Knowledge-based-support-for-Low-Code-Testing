@@ -1,9 +1,9 @@
 # ADR-0022: Artifact content integrity and UKG construction-state identity
 
-- **Status:** Accepted
+- **Status:** Accepted (ADR-0023 removes external runtime observations; `ukg-state-key-v2` and a new construction version are required)
 - **Date:** 2026-12-01
 - **Scope:** Knowledge-Based Validation Service — identity and versioning
-- **Related:** ADR-0005, ADR-0009, ADR-0011, ADR-0021
+- **Related:** ADR-0005, ADR-0009, ADR-0011, ADR-0021, ADR-0023
 
 ## Context
 

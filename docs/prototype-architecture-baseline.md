@@ -3,7 +3,7 @@
 - **Status:** Accepted — Step 0 documentation updated for the approved graph-oriented vertical slice; implementation not started
 - **Date:** 2026-12-01
 - **Scope:** Minimum architecture for the repository skeleton and first runnable vertical slice. Detailed graph schemas, algorithms, API contracts, and evaluation design remain deferred.
-- **Related:** ADR-0021 (integrated source KGs / UKG-centric evidence), ADR-0022 (content integrity and construction identity), `docs/vertical-slice-v0.md`
+- **Related:** ADR-0021 (integrated source KGs / UKG-centric evidence), ADR-0022 (content integrity and construction identity), ADR-0023 (external runtime observations excluded), `docs/vertical-slice-v0.md`
 
 ## Architecture style
 
@@ -13,14 +13,15 @@ The analytical pipeline is graph-centred:
 
 ```text
 BPMN/other models -> Model KG \
-Scenarios         -> Scenario KG -> integration -> UKG (Neo4j)
-Tests             -> Test KG   /                    |
-                                                    v
-                         Cypher query (read-only, version-isolated)
-                                                    v
-                                  findings -> provisional evidence candidates
-                                                    v
-                                       analysis stages / assessment
+Scenarios         -> Scenario KG -> integration -> constructed UKG (Neo4j)
+Tests             -> Test KG   /                         ^
+                                                         | read-only Cypher
+                                                  analysis engine
+                                                         |
+                                                         v
+                              findings -> graph-derived evidence candidates
+                                                         v
+                                             analysis stages / assessment
 ```
 
 ```text
@@ -36,6 +37,10 @@ ports         ports        port          port
         |
 Infrastructure adapters (Neo4j graph/run/result/query, parsers, filesystem, future LLM)
 ```
+
+The three source KGs are constructed from BPMN, Scenario, and Test Case definitions. External test execution/runtime observations are outside the current prototype scope (ADR-0023).
+
+**UKG construction vs. analysis:** integration constructs an explicit, versioned UKG and persists it. Analytical Cypher queries are read-only consumers of the already constructed UKG; they do not construct or mutate it. The UKG is not pre-populated with validation conclusions, integration mappings are not established validation relationships, structural correspondence alone is not validation evidence, and Analysis Results are separate from the UKG.
 
 No microservices, queues, event buses, CQRS, distributed transactions, unit-of-work, generic repository frameworks, DI frameworks, or plugin systems. Composition is plain Python in `bootstrap.py`.
 
