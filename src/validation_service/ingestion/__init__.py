@@ -1,1 +1,1 @@
-"""Source-independent ingestion contracts and normalization."""
+"""Source-independent ingestion contracts and source knowledge graph construction."""

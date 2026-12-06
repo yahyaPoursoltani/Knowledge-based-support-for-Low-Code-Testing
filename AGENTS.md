@@ -89,7 +89,7 @@ Integration tests require `docker compose up -d` and exported `NEO4J_URI`, `NEO4
 Python `src/` layout with the accepted modular layers:
 
 - `src/validation_service/` — package root:
-  - `domain/` pure models (`artifacts.py`, `graph.py`, `analysis.py`, `hashing.py`); `application/` request/validation + UKG identity + `ports/`; `ingestion/` parser contracts, identities, normalization; `analysis/` stage placeholders; `infrastructure/` Neo4j connectivity + config + `parsers/`; `api/` and `cli/` inbound placeholders.
+  - `domain/` pure models (`artifacts.py`, `graph.py`, `analysis.py`, `hashing.py`); `application/` request/validation + UKG identity + `ports/`; `ingestion/` parser contracts, identities, source knowledge graph builder; `analysis/` stage placeholders; `infrastructure/` Neo4j connectivity + config + `parsers/`; `api/` and `cli/` inbound placeholders.
   - `bootstrap.py` — only composition root; imports infrastructure, never imported by core.
 - `tests/unit/`, `tests/integration/`, `tests/fixtures/`.
 - `data/sample/` — small development fixtures only. `Dataset/` and `Study Resources/` are not package content and must not be scanned by ordinary tests.

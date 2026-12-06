@@ -73,9 +73,9 @@ project-root/
 │       │       └── ai.py             # future AI/LLM port
 │       ├── domain/                  # pure domain models
 │       │   └── models.py
-│       ├── ingestion/               # source-independent normalization
+│       ├── ingestion/               # source-independent source KG construction
 │       │   ├── contracts.py         # parser Protocols
-│       │   └── normalization.py
+│       │   └── source_kg_builder.py
 │       ├── analysis/                # stage implementations (placeholders)
 │       │   ├── candidate_discovery.py
 │       │   ├── structural_traceability.py
@@ -112,7 +112,7 @@ The tree above is indicative of the original skeleton. Steps 1–2 now implement
 | --- | --- | --- |
 | `domain/` | Pure domain models/concepts, including artifact provenance, source graph/UKG records, query findings, and analysis records; no FastAPI, Neo4j, parsing libraries, filesystem, SDKs, or transport concerns. | standard library only |
 | `application/` | Orchestrator, Analysis Request/Result, outbound ports (UKG, run/result, integration, graph query, stages, AI); request validation, identity/state keys. | `domain` |
-| `ingestion/` | Source-independent normalization and parser contracts (Protocols) for BPMN/Gherkin/Test; produces source graph fragments. No source-specific logic (no Camunda, no dataset). | `domain` |
+| `ingestion/` | Source-independent source knowledge graph construction and parser contracts (Protocols) for BPMN/Gherkin/Test; produces source graph fragments. No source-specific logic (no Camunda, no dataset). | `domain` |
 | `analysis/` | Explicit fixture integration, stage implementations, query-driven structural findings and evidence derivation. | `domain`, `application` ports |
 | `infrastructure/` | Neo4j UKG graph/run/result/query adapters, concrete parsers, filesystem/dataset adapter, config, future LLM/embedding/REST adapters. | `application`, `ingestion`, third-party SDKs |
 | `bootstrap.py` | **Outermost composition root.** Constructs and wires the orchestrator, Neo4j repositories, parsers, stages, and future adapters. Wiring only: no business logic. | `application`, `ingestion`, `analysis`, `infrastructure` |
@@ -120,6 +120,8 @@ The tree above is indicative of the original skeleton. Steps 1–2 now implement
 | `cli/` | CLI/file inbound adapter: read samples, translate to the same command, invoke, print. Wired by bootstrap. | `application`, `bootstrap` (wiring only) |
 
 The core (`domain`, `application`, `ingestion`, `analysis`) must never import `api`, `cli`, `bootstrap`, `infrastructure`, FastAPI, the Neo4j driver, or parser libraries. Inner layers never depend on outer layers.
+
+**Terminology:** the ingestion component that constructs the three source graphs is `SourceKnowledgeGraphBuilder` (`SourceKnowledgeGraphBuildResult`). *Builder* denotes its domain responsibility of knowledge graph construction and does not imply the GoF Builder pattern. It does not perform source graph integration, UKG construction, Cypher execution, requirements validation, or evidence sufficiency assessment.
 
 Dependency direction:
 

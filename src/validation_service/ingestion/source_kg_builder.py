@@ -1,7 +1,8 @@
-"""Source-independent coordination of artifact parsers and processing records.
+"""Source-independent construction of Model, Scenario, and Test source KGs.
 
-This module constructs the three source graphs only. It does not integrate them,
-build a UKG, execute queries, or perform validation analysis.
+The Source Knowledge Graph Builder coordinates artifact parsers and builds the
+three source graph representations only. It does not integrate them, construct a
+UKG, execute Cypher, or perform requirements validation.
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ from validation_service.ingestion.identities import execution_id
 
 
 @dataclass(frozen=True, slots=True)
-class NormalizationResult:
+class SourceKnowledgeGraphBuildResult:
     """Three source graphs plus processing inventory and new diagnostics."""
 
     model_graph: ModelGraph
@@ -121,8 +122,14 @@ def _add_observation_diagnostic(
     new_diagnostics.append(diagnostic)
 
 
-class ArtifactNormalizer:
-    """Coordinate BPMN, Gherkin, Test JSON, and observation parsing."""
+class SourceKnowledgeGraphBuilder:
+    """Coordinate source artifact processing and construct source knowledge graphs.
+
+    "Builder" describes the domain responsibility of constructing the Model,
+    Scenario, and Test KGs; it does not imply the GoF Builder pattern. This
+    component does not integrate source graphs, construct a UKG, execute Cypher,
+    validate requirements, or assess evidence sufficiency.
+    """
 
     def __init__(
         self,
@@ -136,7 +143,7 @@ class ArtifactNormalizer:
         self._test_case_parser = test_case_parser
         self._observation_parser = observation_parser
 
-    def normalize(
+    def build(
         self,
         *,
         scope: AnalysisScope,
@@ -145,7 +152,7 @@ class ArtifactNormalizer:
         test_cases: tuple[RawArtifact, ...],
         observations: tuple[ExecutionObservation, ...] = (),
         prior_diagnostics: tuple[Diagnostic, ...] = (),
-    ) -> NormalizationResult:
+    ) -> SourceKnowledgeGraphBuildResult:
         """Build source graphs and artifact processing records.
 
         BPMN structural failures raise ``BpmnParseError``. Scenario/Test/observation
@@ -456,7 +463,7 @@ class ArtifactNormalizer:
         new_diagnostics = list(deduped_diagnostics.values())
         new_diagnostics.sort(key=_sort_key)
 
-        return NormalizationResult(
+        return SourceKnowledgeGraphBuildResult(
             model_graph=model_graph,
             scenario_graph=ScenarioGraph(
                 tuple(sorted(parsed_scenarios, key=lambda item: (item.scenario_id, item.revision)))
@@ -467,4 +474,4 @@ class ArtifactNormalizer:
         )
 
 
-__all__ = ["ArtifactNormalizer", "NormalizationResult"]
+__all__ = ["SourceKnowledgeGraphBuilder", "SourceKnowledgeGraphBuildResult"]

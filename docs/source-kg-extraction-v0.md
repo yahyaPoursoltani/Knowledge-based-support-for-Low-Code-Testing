@@ -18,6 +18,18 @@ optional observations -> TestExecution records inside TestGraph
 
 It also produces `ArtifactState` processing records and artifact-level diagnostics.
 
+## Terminology
+
+The **Source Knowledge Graph Builder** (`SourceKnowledgeGraphBuilder`) coordinates source artifact processing and the construction of the Model KG, Scenario KG, and Test KG. The term *Builder* describes its domain responsibility and does **not** imply the GoF Builder design pattern. Knowledge extraction and knowledge graph construction remain conceptually distinct responsibilities.
+
+The builder does **not** perform:
+
+- source graph integration;
+- Unified Knowledge Graph construction;
+- Cypher query execution;
+- requirements validation;
+- evidence sufficiency assessment.
+
 It does **not**:
 
 - integrate the source graphs into a UKG;
@@ -107,10 +119,10 @@ Observations remain optional source information and are never automatically vali
 
 ## Artifact processing and diagnostics
 
-`ArtifactNormalizer` returns:
+`SourceKnowledgeGraphBuilder` returns:
 
 ```text
-NormalizationResult(
+SourceKnowledgeGraphBuildResult(
   model_graph, scenario_graph, test_graph,
   artifact_states, diagnostics
 )
@@ -118,9 +130,9 @@ NormalizationResult(
 
 - Every supplied BPMN/scenario/test/observation artifact receives an `ArtifactState`.
 - Statuses distinguish `GRAPH_REPRESENTED` from `DIAGNOSTIC_ONLY` (and the enum supports supplied/parsed/unprocessed for later steps).
-- Request-validation diagnostics are reused, not duplicated: `NormalizationResult.diagnostics` contains only new extraction diagnostics; prior validation diagnostics are attached to the relevant artifact state.
-- BPMN structural failure is fatal for normalization and raises `BpmnParseError`. Scenario/Test/observation failures are best-effort artifact diagnostics.
-- Output collections are ordered deterministically; artifact collection order does not change normalized output.
+- Request-validation diagnostics are reused, not duplicated: `SourceKnowledgeGraphBuildResult.diagnostics` contains only new construction diagnostics; prior validation diagnostics are attached to the relevant artifact state.
+- BPMN structural failure is fatal for source KG construction and raises `BpmnParseError`. Scenario/Test/observation failures are best-effort artifact diagnostics.
+- Output collections are ordered deterministically; artifact collection order does not change constructed output.
 
 ## Deterministic graph-element identity
 

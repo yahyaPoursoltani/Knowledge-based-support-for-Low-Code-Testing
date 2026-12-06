@@ -1,4 +1,4 @@
-r"""Step 2 demo: deterministic extraction of three source knowledge graphs.
+﻿r"""Step 2 demo: deterministic extraction of three source knowledge graphs.
 
 Run from the repository root with the project virtual environment:
 
@@ -29,7 +29,7 @@ from validation_service.infrastructure.parsers.execution_observation import (
 )
 from validation_service.infrastructure.parsers.gherkin import LineGherkinParser
 from validation_service.infrastructure.parsers.test_json import JsonTestCaseParser
-from validation_service.ingestion.normalization import ArtifactNormalizer
+from validation_service.ingestion.source_kg_builder import SourceKnowledgeGraphBuilder
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SAMPLE_DIR = REPO_ROOT / "data" / "sample" / "loan-approval"
@@ -91,13 +91,13 @@ def main() -> None:
     validation = validate_analysis_request(request)
     validation.require_valid()
 
-    normalizer = ArtifactNormalizer(
+    source_kg_builder = SourceKnowledgeGraphBuilder(
         bpmn_parser=ElementTreeBpmnParser(),
         gherkin_parser=LineGherkinParser(),
         test_case_parser=JsonTestCaseParser(),
         observation_parser=JsonExecutionObservationParser(),
     )
-    normalization_result = normalizer.normalize(
+    source_kg_result = source_kg_builder.build(
         scope=request.scope,
         bpmn=request.bpmn,
         scenarios=request.scenarios,
@@ -110,7 +110,7 @@ def main() -> None:
     print(f"errors={validation.errors}")
     print(f"diagnostics={validation.diagnostics}")
 
-    model = normalization_result.model_graph.process_model
+    model = source_kg_result.model_graph.process_model
     print("\n=== Model KG ===")
     print(
         "ProcessModel: "
@@ -140,7 +140,7 @@ def main() -> None:
         print(f"    provenance: {_provenance_text(flow.provenance)}")
 
     print("\n=== Scenario KG ===")
-    for scenario in normalization_result.scenario_graph.scenarios:
+    for scenario in source_kg_result.scenario_graph.scenarios:
         print(
             "Scenario: "
             f"id={scenario.scenario_id}@{scenario.revision} "
@@ -156,7 +156,7 @@ def main() -> None:
             print(f"    provenance: {_provenance_text(step.provenance)}")
 
     print("\n=== Test KG ===")
-    for test_case in normalization_result.test_graph.test_cases:
+    for test_case in source_kg_result.test_graph.test_cases:
         print(
             "TestCase: "
             f"id={test_case.test_id}@{test_case.revision} "
@@ -192,7 +192,7 @@ def main() -> None:
             print(f"    provenance: {_provenance_text(execution.provenance)}")
 
     print("\n=== Artifact processing inventory ===")
-    for state in normalization_result.artifact_states:
+    for state in source_kg_result.artifact_states:
         print(
             "ArtifactState: "
             f"kind={state.identity.kind.value} "
@@ -202,10 +202,11 @@ def main() -> None:
             f"diagnostics={[diagnostic.code for diagnostic in state.diagnostics]}"
         )
 
-    print("\n=== Normalization diagnostics (new only) ===")
-    print(normalization_result.diagnostics)
+    print("\n=== Source KG construction diagnostics (new only) ===")
+    print(source_kg_result.diagnostics)
     print("\nThis demo constructs source graphs only: no UKG, Cypher, or validation.")
 
 
 if __name__ == "__main__":
     main()
+

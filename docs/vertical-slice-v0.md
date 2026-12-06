@@ -203,7 +203,7 @@ external artifact identity/revision
 
 - `domain/`: artifact/provenance records; source graph and UKG records; query findings; analysis records.
 - `application/`: request validation, state key/IDs, orchestration, ports (UKG, run/result, integration, query, stages), serialization.
-- `ingestion/`: parser contracts and normalization into source graphs.
+- `ingestion/`: parser contracts and source knowledge graph construction.
 - `analysis/`: fixture integration, query-driven structural traceability, empty candidate discovery, not-assessed validation.
 - `infrastructure/`: BPMN/Gherkin/Test parsers; atomic Neo4j graph/run/result adapters; Cypher adapter; constraints.
 - `api/`, `cli/`: thin inbound adapters; `bootstrap.py`: composition/lifecycle.

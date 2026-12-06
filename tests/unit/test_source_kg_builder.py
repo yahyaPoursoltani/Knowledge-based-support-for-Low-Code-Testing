@@ -1,4 +1,4 @@
-"""Source normalization and artifact-processing visibility tests."""
+﻿"""Source KG construction and artifact-processing visibility tests."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from validation_service.infrastructure.parsers.execution_observation import (
 from validation_service.infrastructure.parsers.gherkin import LineGherkinParser
 from validation_service.infrastructure.parsers.test_json import JsonTestCaseParser
 from validation_service.ingestion.contracts import BpmnParseError
-from validation_service.ingestion.normalization import ArtifactNormalizer
+from validation_service.ingestion.source_kg_builder import SourceKnowledgeGraphBuilder
 
 BPMN_XML = """<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL">
@@ -44,8 +44,8 @@ GHERKIN = """Scenario: Eligible applicant approved
 TEST_JSON = '{"name": "Eligibility", "steps": ["apply"], "assertions": ["approved"]}'
 
 
-def _normalizer() -> ArtifactNormalizer:
-    return ArtifactNormalizer(
+def _source_kg_builder() -> SourceKnowledgeGraphBuilder:
+    return SourceKnowledgeGraphBuilder(
         bpmn_parser=ElementTreeBpmnParser(),
         gherkin_parser=LineGherkinParser(),
         test_case_parser=JsonTestCaseParser(),
@@ -73,10 +73,10 @@ def _request(
     )
 
 
-def _normalize(request: AnalysisRequest):
+def _build(request: AnalysisRequest):
     validation = validate_analysis_request(request)
     validation.require_valid()
-    return _normalizer().normalize(
+    return _source_kg_builder().build(
         scope=request.scope,
         bpmn=request.bpmn,
         scenarios=request.scenarios,
@@ -86,11 +86,11 @@ def _normalize(request: AnalysisRequest):
     )
 
 
-def test_normalization_builds_all_three_source_graphs_and_inventory() -> None:
+def test_source_kg_build_builds_all_three_source_graphs_and_inventory() -> None:
     observation = ExecutionObservation(
         "O1", "T1", "r1", "r1", '{"outcome": "passed"}'
     )
-    result = _normalize(_request(observations=(observation,)))
+    result = _build(_request(observations=(observation,)))
 
     assert result.model_graph.process_model.bpmn_internal_process_id == "xml-process-1"
     assert len(result.scenario_graph.scenarios) == 1
@@ -120,7 +120,7 @@ def test_observation_revision_mismatch_is_not_associated_and_not_duplicated() ->
     request = _request(observations=(observation,))
     validation = validate_analysis_request(request)
 
-    result = _normalizer().normalize(
+    result = _source_kg_builder().build(
         scope=request.scope,
         bpmn=request.bpmn,
         scenarios=request.scenarios,
@@ -143,7 +143,7 @@ def test_observation_revision_mismatch_is_not_associated_and_not_duplicated() ->
 
 
 def test_malformed_scenario_is_diagnostic_only_while_valid_scenario_survives() -> None:
-    result = _normalize(
+    result = _build(
         _request(
             scenarios=(
                 RawArtifact(ArtifactKind.SCENARIO, "S1", "r1", GHERKIN),
@@ -177,7 +177,7 @@ def test_empty_scenario_content_uses_existing_validation_diagnostic() -> None:
         "missing_artifact_content"
     ]
 
-    result = _normalizer().normalize(
+    result = _source_kg_builder().build(
         scope=request.scope,
         bpmn=request.bpmn,
         scenarios=request.scenarios,
@@ -200,7 +200,7 @@ def test_empty_scenario_content_uses_existing_validation_diagnostic() -> None:
 
 
 def test_malformed_test_is_diagnostic_only() -> None:
-    result = _normalize(
+    result = _build(
         _request(
             test_cases=(
                 RawArtifact(ArtifactKind.TEST_CASE, "T1", "r1", "not-json"),
@@ -229,7 +229,7 @@ def test_observation_for_unrepresented_test_is_diagnostic_only() -> None:
     )
     validation = validate_analysis_request(request)
 
-    result = _normalizer().normalize(
+    result = _source_kg_builder().build(
         scope=request.scope,
         bpmn=request.bpmn,
         scenarios=request.scenarios,
@@ -251,7 +251,7 @@ def test_malformed_observation_payload_is_diagnostic_only() -> None:
         )
     )
 
-    result = _normalize(request)
+    result = _build(request)
 
     assert result.test_graph.test_cases[0].executions == ()
     state = next(
@@ -273,7 +273,7 @@ def test_duplicate_observation_is_visible_and_not_associated() -> None:
     request = _request(observations=observations)
     validation = validate_analysis_request(request)
 
-    result = _normalizer().normalize(
+    result = _source_kg_builder().build(
         scope=request.scope,
         bpmn=request.bpmn,
         scenarios=request.scenarios,
@@ -296,7 +296,7 @@ def test_duplicate_observation_is_visible_and_not_associated() -> None:
     assert result.diagnostics == ()
 
 
-def test_normalization_is_collection_order_independent() -> None:
+def test_source_kg_build_is_collection_order_independent() -> None:
     scenario_a = RawArtifact(
         ArtifactKind.SCENARIO, "S1", "r1", "Scenario: A\n Given x"
     )
@@ -309,13 +309,13 @@ def test_normalization_is_collection_order_independent() -> None:
     test_b = RawArtifact(
         ArtifactKind.TEST_CASE, "T2", "r1", '{"name": "B", "assertions": ["y"]}'
     )
-    first = _normalize(
+    first = _build(
         _request(
             scenarios=(scenario_a, scenario_b),
             test_cases=(test_a, test_b),
         )
     )
-    second = _normalize(
+    second = _build(
         _request(
             scenarios=(scenario_b, scenario_a),
             test_cases=(test_b, test_a),
@@ -325,14 +325,15 @@ def test_normalization_is_collection_order_independent() -> None:
     assert first == second
 
 
-def test_bpmn_failure_is_fatal_for_normalization() -> None:
+def test_bpmn_failure_is_fatal_for_source_kg_build() -> None:
     with pytest.raises(BpmnParseError):
-        _normalize(_request(bpmn_content="<not-xml"))
+        _build(_request(bpmn_content="<not-xml"))
     with pytest.raises(BpmnParseError):
-        _normalize(
+        _build(
             _request(
                 bpmn_content=(
                     "<definitions><process id='p1'/><process id='p2'/></definitions>"
                 )
             )
         )
+
