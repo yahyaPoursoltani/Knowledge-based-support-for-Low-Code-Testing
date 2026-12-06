@@ -67,7 +67,7 @@ class ArtifactIdentity:
 class Diagnostic:
     """A provenance-aware processing or validation diagnostic.
 
-    Fatal request-envelope errors are returned separately by request validation;
+    Fatal request-envelope errors are returned separately by input verification;
     this record represents non-fatal artifact or analysis diagnostics.
     """
 

@@ -17,16 +17,26 @@ A stakeholder/business need, rule, expectation, or intended behavior.
 - Findings are relative to the supplied behavioral specification, never "requirement coverage" or absolute requirement correctness.
 - Explicit requirement traceability may be added later as a new concept.
 
+### Input Verification
+
+Structural and contractual correctness checking of incoming analysis requests and artifacts: required fields, artifact types/identifiers/revisions, required content, duplicate identities, request-level consistency, blocking errors, and non-blocking diagnostics.
+
+- Engineering responsibility; does not parse artifact contents or establish behavioral/semantic correspondence.
+- **Not** Requirements Validation.
+
+**Project terminology constraint:** *Validation* is reserved for scientific requirements validation and its evidence, assessments, relationships, and conclusions. Structural input checking is **Input Verification**.
+
 ### Verification (thesis-specific)
 
 Whether the BPMN model itself is technically/structurally valid: deadlocks, control-flow defects, exception handling, service/dependency wiring, executability.
 
 - "Is the model built correctly?"
 - **Out of scope** for the service; not the standard "implementation vs specification" meaning (ADR-0015).
+- Distinct from Input Verification (request/artifact contracts vs BPMN technical correctness).
 
-### Validation
+### Requirements Validation
 
-Whether modeled and tested behavior corresponds to the expected behavior expressed by the supplied Scenarios.
+Whether modeled and tested behavior corresponds to the expected behavior expressed by the supplied Scenarios. Within project terminology, this is the sense reserved for **Validation**.
 
 - Questions: which existing Test Case(s) provide sufficient evidence to validate a Scenario's behavior, given its representation in the target BPMN model?
 - Test Case origin (manual/generated/other) is irrelevant.

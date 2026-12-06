@@ -107,7 +107,7 @@ Distribution name `knowledge-validation-service`; import package `validation_ser
 
 **Note:** the earlier draft included a top-level `persistence/` directory. Q7 supersedes it: outbound persistence ports live in `application/ports/`, and Neo4j adapters live in `infrastructure/neo4j/`.
 
-The approved graph-oriented slice adds graph construction/integration/query capabilities. Steps 1–2 implement the domain artifact/graph/analysis records, application request/validation/state-key layer, and deterministic extraction into Model/Scenario/Test source graphs. Fixture integration, UKG construction, Neo4j graph/query adapters, orchestration, CLI, and REST remain Steps 3–7 and are not implemented. See `docs/vertical-slice-v0.md` and `docs/source-kg-extraction-v0.md`.
+The approved graph-oriented slice adds graph construction/integration/query capabilities. Steps 1–2 implement the domain artifact/graph/analysis records, application input-verification/state-key layer, and deterministic extraction into Model/Scenario/Test source graphs. Fixture integration, UKG construction, Neo4j graph/query adapters, orchestration, CLI, and REST remain Steps 3–7 and are not implemented. See `docs/vertical-slice-v0.md` and `docs/source-kg-extraction-v0.md`.
 
 The tree above is indicative of the original skeleton. Steps 1–2 now implement the domain/application records and infrastructure parsers; most other packages still contain placeholders. `docs/vertical-slice-v0.md` and `docs/source-kg-extraction-v0.md` are authoritative for the implemented inventory.
 
@@ -116,7 +116,7 @@ The tree above is indicative of the original skeleton. Steps 1–2 now implement
 | Module | Responsibility | May depend on |
 | --- | --- | --- |
 | `domain/` | Pure domain models/concepts, including artifact provenance, source graph/UKG records, query findings, and analysis records; no FastAPI, Neo4j, parsing libraries, filesystem, SDKs, or transport concerns. | standard library only |
-| `application/` | Orchestrator, Analysis Request/Result, outbound ports (UKG, run/result, integration, graph query, stages, AI); request validation, identity/state keys. | `domain` |
+| `application/` | Orchestrator, Analysis Request/Result, outbound ports (UKG, run/result, integration, graph query, stages, AI); input verification, identity/state keys. | `domain` |
 | `ingestion/` | Source-independent source knowledge graph construction and parser contracts (Protocols) for BPMN/Gherkin/Test; produces source graph fragments. No source-specific logic (no Camunda, no dataset). | `domain` |
 | `analysis/` | Explicit fixture integration, stage implementations, query-driven structural findings and evidence derivation. | `domain`, `application` ports |
 | `infrastructure/` | Neo4j UKG graph/run/result/query adapters, concrete parsers, filesystem/dataset adapter, config, future LLM/embedding/REST adapters. | `application`, `ingestion`, third-party SDKs |
@@ -191,7 +191,7 @@ Rules:
 ```text
 start service
   -> receive (REST) or construct (CLI) Analysis Request
-  -> validate request, identities, content hashes
+  -> verify request, identities, content hashes
   -> parse target BPMN (fatal if unusable); create Analysis Run
   -> normalize scenarios/tests/evidence -> Model KG + Scenario KG + Test KG + diagnostics
   -> explicit fixture integration -> UKG graph

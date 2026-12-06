@@ -1,4 +1,4 @@
-"""Application-level errors for request validation and orchestration boundaries."""
+"""Application-level errors for input verification and orchestration boundaries."""
 
 from __future__ import annotations
 

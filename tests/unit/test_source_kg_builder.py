@@ -9,7 +9,7 @@ import pytest
 from validation_service.application.request import (
     AnalysisRequest,
     RawArtifact,
-    validate_analysis_request,
+    verify_analysis_request,
 )
 from validation_service.domain.artifacts import (
     AnalysisScope,
@@ -69,14 +69,14 @@ def _request(
 
 
 def _build(request: AnalysisRequest):
-    validation = validate_analysis_request(request)
-    validation.require_valid()
+    input_verification = verify_analysis_request(request)
+    input_verification.require_verified()
     return _source_kg_builder().build(
         scope=request.scope,
         bpmn=request.bpmn,
         scenarios=request.scenarios,
         test_cases=request.test_cases,
-        prior_diagnostics=validation.diagnostics,
+        prior_diagnostics=input_verification.diagnostics,
     )
 
 
@@ -144,9 +144,9 @@ def test_empty_scenario_content_uses_existing_validation_diagnostic() -> None:
     request = _request(
         scenarios=(RawArtifact(ArtifactKind.SCENARIO, "S1", "r1", ""),)
     )
-    validation = validate_analysis_request(request)
-    assert validation.is_valid
-    assert [diagnostic.code for diagnostic in validation.diagnostics] == [
+    input_verification = verify_analysis_request(request)
+    assert input_verification.is_verified
+    assert [diagnostic.code for diagnostic in input_verification.diagnostics] == [
         "missing_artifact_content"
     ]
 
@@ -155,7 +155,7 @@ def test_empty_scenario_content_uses_existing_validation_diagnostic() -> None:
         bpmn=request.bpmn,
         scenarios=request.scenarios,
         test_cases=request.test_cases,
-        prior_diagnostics=validation.diagnostics,
+        prior_diagnostics=input_verification.diagnostics,
     )
 
     assert result.scenario_graph.scenarios == ()

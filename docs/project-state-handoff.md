@@ -1,8 +1,8 @@
 # Project State Handoff
 
 - **Updated:** 2026-12-01
-- **Repository HEAD:** `ba6c9d6` (`refactor(ingestion): rename ArtifactNormalizer to SourceKnowledgeGraphBuilder`)
-- **Working tree:** contains an uncommitted architectural scope revision that removes external test execution observations (ADR-0023).
+- **Repository HEAD:** `7ab4096` (external-runtime-observation removal committed)
+- **Working tree:** inspect `git status`; a terminology refactor (Input Verification) may be uncommitted.
 - **Purpose:** durable context for a future session after context reset. Sources of truth: this handoff, `AGENTS.md`, `CONTEXT.md`, `README.md`, `docs/vertical-slice-v0.md`, `docs/source-kg-extraction-v0.md`, and `docs/adr/`.
 
 ## Current architecture in one paragraph
@@ -23,15 +23,15 @@ External test execution and runtime observations are **out of current scope** (A
 
 ## Implemented state
 
-- **Step 1 complete:** pure domain artifact/graph/analysis records; `AnalysisRequest`; parse-free validation; content hashing and UKG state identity.
+- **Step 1 complete:** pure domain artifact/graph/analysis records; `AnalysisRequest`; parse-free input verification; content hashing and UKG state identity.
 - **Step 2 complete:** deterministic BPMN/Gherkin/Test extraction; three source graphs; artifact processing records/diagnostics; `SourceKnowledgeGraphBuilder` with exactly three parsers.
 - **Step 3 not started:** no fixture integration, no UKG construction, no Neo4j graph/query persistence, no orchestration, no CLI/REST, no candidate/evidence/assessment implementation.
 - Tests at last run: **56 passed, 1 deselected** (Neo4j integration test). Ruff: all checks passed. Demo: three source graphs only.
 - Sample inputs: `data/sample/loan-approval/{loan-approval.bpmn,scenario.feature,test-case.json}`.
 
-## Uncommitted scope revision (pending commit)
+## Committed baseline and current changes
 
-The current working tree removes external execution-observation support:
+The ADR-0023 baseline is committed in `7ab4096` and removes external execution-observation support:
 
 - Removed `ExecutionObservation`, `TestExecution`, `ArtifactKind.EXECUTION_OBSERVATION`, `TestCase.executions`, observation parser/contract/module, sample observation file.
 - `AnalysisRequest` now has only BPMN, scenarios, Test Cases, scope, optional request id.
@@ -39,7 +39,7 @@ The current working tree removes external execution-observation support:
 - Processing inventory reports three artifacts, not four.
 - `UKG_STATE_KEY_SCHEMA` is **`ukg-state-key-v2`** and the key no longer includes observations. **Use a new `ukg_construction_version`** for this construction behaviour; do not reuse an observation-era version.
 - ADR-0023 documents the decision and supersession notes. ADR-0021 now explicitly distinguishes UKG construction from read-only UKG analysis.
-- Proposed commit message: `refactor(scope): remove external test execution observations`.
+- If a terminology refactor is uncommitted, proposed commit message: `refactor(terminology): distinguish input verification from requirements validation`.
 
 ## Key constraints / do not reintroduce
 
@@ -56,7 +56,7 @@ The current working tree removes external execution-observation support:
 - `docs/adr/0022-artifact-content-integrity-and-ukg-identity.md` — identity/versioning; v2 change noted.
 - `docs/adr/0002`, `0003`, `0006`, `0018` — status notes record deferred execution-observation/input clauses.
 - `AGENTS.md` — constraints for AI sessions.
-- `CONTEXT.md` — terminology including Test Case Definition, External Test Execution/Runtime Observation, Graph-Derived Behavioral Evidence.
+- `CONTEXT.md` — terminology including Input Verification, Requirements Validation, Test Case Definition, External Test Execution/Runtime Observation, Graph-Derived Behavioral Evidence.
 - `docs/vertical-slice-v0.md`, `docs/source-kg-extraction-v0.md`, `docs/prototype-architecture-baseline.md` — approved slice and extraction baseline (Steps 3–7 unimplemented).
 
 ## Research-source note
@@ -65,5 +65,5 @@ The local `proposal.pdf` and `sosym-Article.pdf` were reviewed with targeted sea
 
 ## Next action
 
-1. Review and commit the pending scope revision with the proposed message.
+1. Inspect git status; review and commit any pending terminology refactor.
 2. Only after explicit approval, start Step 3 (fixture integration + UKG construction). Do not begin it automatically.

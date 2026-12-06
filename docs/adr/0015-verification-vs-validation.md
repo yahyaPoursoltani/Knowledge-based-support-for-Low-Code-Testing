@@ -30,6 +30,10 @@ The service performs **evidence-based Validation Assessment**; it does not perfo
 
 **Validated** does not mean absolute stakeholder correctness. It means sufficient evidence was found relative to the supplied Scenario, the declared BPMN process/artifact state, the available Test Cases and evidence, and the declared Analysis Scope. The persisted status vocabulary remains deferred.
 
+## Clarification: Input Verification
+
+Structural/contractual checking of incoming analysis requests and artifacts is **Input Verification** (engineering responsibility), not thesis-specific Verification of BPMN technical correctness and not Requirements Validation. Within project terminology, **Validation** is reserved for the scientific requirements-validation responsibility and its evidence/assessments/relationships.
+
 ## Consequences
 
 - Model-quality checks (deadlocks, control flow, exception handling, wiring) are explicitly outside the service.

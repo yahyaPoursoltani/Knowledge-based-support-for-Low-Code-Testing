@@ -1,4 +1,4 @@
-"""Parse-free request validation tests."""
+"""Parse-free input verification tests."""
 
 import pytest
 
@@ -6,7 +6,7 @@ from validation_service.application.errors import InvalidAnalysisRequest
 from validation_service.application.request import (
     AnalysisRequest,
     RawArtifact,
-    validate_analysis_request,
+    verify_analysis_request,
 )
 from validation_service.domain.artifacts import AnalysisScope, ArtifactKind, TargetProcessRef
 
@@ -39,11 +39,11 @@ def _request(
     )
 
 
-def test_valid_minimal_request() -> None:
-    validation = validate_analysis_request(_request())
+def test_verified_minimal_request() -> None:
+    input_verification = verify_analysis_request(_request())
 
-    assert validation.is_valid
-    assert validation.errors == ()
+    assert input_verification.is_verified
+    assert input_verification.errors == ()
     assert "execution_observations" not in AnalysisRequest.__dataclass_fields__
 
 
@@ -53,15 +53,15 @@ def test_missing_scope_target_and_bpmn_metadata_are_fatal() -> None:
         bpmn=_artifact(ArtifactKind.BPMN, "", "", content=""),
     )
 
-    validation = validate_analysis_request(request)
+    input_verification = verify_analysis_request(request)
 
-    assert not validation.is_valid
-    assert any("scope.scope_id" in error for error in validation.errors)
-    assert any("target_process.process_id" in error for error in validation.errors)
-    assert any("target_process.revision" in error for error in validation.errors)
-    assert any("bpmn.artifact_id" in error for error in validation.errors)
-    assert any("bpmn.revision" in error for error in validation.errors)
-    assert any("bpmn.content" in error for error in validation.errors)
+    assert not input_verification.is_verified
+    assert any("scope.scope_id" in error for error in input_verification.errors)
+    assert any("target_process.process_id" in error for error in input_verification.errors)
+    assert any("target_process.revision" in error for error in input_verification.errors)
+    assert any("bpmn.artifact_id" in error for error in input_verification.errors)
+    assert any("bpmn.revision" in error for error in input_verification.errors)
+    assert any("bpmn.content" in error for error in input_verification.errors)
 
 
 def test_duplicate_artifact_identity_is_fatal() -> None:
@@ -72,18 +72,18 @@ def test_duplicate_artifact_identity_is_fatal() -> None:
         )
     )
 
-    validation = validate_analysis_request(request)
+    input_verification = verify_analysis_request(request)
 
-    assert not validation.is_valid
-    assert any("duplicate artifact identity" in error for error in validation.errors)
+    assert not input_verification.is_verified
+    assert any("duplicate artifact identity" in error for error in input_verification.errors)
 
 
 def test_external_process_and_bpmn_artifact_identities_are_distinct() -> None:
     request = _request(bpmn=_artifact(ArtifactKind.BPMN, "file-1", content="<bpmn/>"))
 
-    validation = validate_analysis_request(request)
+    input_verification = verify_analysis_request(request)
 
-    assert validation.is_valid
+    assert input_verification.is_verified
     assert request.bpmn.artifact_id == "file-1"
     assert request.scope.target_process.process_id == "process-1"
 
@@ -91,48 +91,48 @@ def test_external_process_and_bpmn_artifact_identities_are_distinct() -> None:
 def test_invalid_artifact_kind_is_fatal() -> None:
     request = _request(scenarios=(_artifact("wrong-kind", "S1"),))  # type: ignore[arg-type]
 
-    validation = validate_analysis_request(request)
+    input_verification = verify_analysis_request(request)
 
-    assert not validation.is_valid
-    assert any("scenarios[0].kind" in error for error in validation.errors)
+    assert not input_verification.is_verified
+    assert any("scenarios[0].kind" in error for error in input_verification.errors)
 
 
 def test_missing_scenario_content_is_a_non_fatal_diagnostic() -> None:
     request = _request(scenarios=(_artifact(ArtifactKind.SCENARIO, "S1", content=""),))
 
-    validation = validate_analysis_request(request)
+    input_verification = verify_analysis_request(request)
 
-    assert validation.is_valid
-    assert len(validation.diagnostics) == 1
-    assert validation.diagnostics[0].code == "missing_artifact_content"
-    assert validation.diagnostics[0].artifact_id == "S1"
+    assert input_verification.is_verified
+    assert len(input_verification.diagnostics) == 1
+    assert input_verification.diagnostics[0].code == "missing_artifact_content"
+    assert input_verification.diagnostics[0].artifact_id == "S1"
 
 
 def test_missing_scenario_identity_is_fatal() -> None:
     request = _request(scenarios=(_artifact(ArtifactKind.SCENARIO, "", revision=""),))
 
-    validation = validate_analysis_request(request)
+    input_verification = verify_analysis_request(request)
 
-    assert not validation.is_valid
-    assert any("scenarios[0].artifact_id" in error for error in validation.errors)
-    assert any("scenarios[0].revision" in error for error in validation.errors)
+    assert not input_verification.is_verified
+    assert any("scenarios[0].artifact_id" in error for error in input_verification.errors)
+    assert any("scenarios[0].revision" in error for error in input_verification.errors)
 
 
-def test_require_valid_raises_for_fatal_errors() -> None:
-    validation = validate_analysis_request(
+def test_require_verified_raises_for_fatal_errors() -> None:
+    input_verification = verify_analysis_request(
         _request(scope=AnalysisScope("", TargetProcessRef("P", "r1")))
     )
 
     with pytest.raises(InvalidAnalysisRequest) as raised:
-        validation.require_valid()
+        input_verification.require_verified()
 
-    assert raised.value.errors == validation.errors
+    assert raised.value.errors == input_verification.errors
 
 
 def test_empty_scenario_and_test_lists_are_structurally_valid() -> None:
-    validation = validate_analysis_request(_request(scenarios=(), test_cases=()))
+    input_verification = verify_analysis_request(_request(scenarios=(), test_cases=()))
 
-    assert validation.is_valid
+    assert input_verification.is_verified
 
 
 def test_non_text_scenario_content_is_a_contract_failure() -> None:
@@ -142,10 +142,10 @@ def test_non_text_scenario_content_is_a_contract_failure() -> None:
         )
     )
 
-    validation = validate_analysis_request(request)
+    input_verification = verify_analysis_request(request)
 
-    assert not validation.is_valid
-    assert any("scenarios[0].content must be text" in error for error in validation.errors)
+    assert not input_verification.is_verified
+    assert any("scenarios[0].content must be text" in error for error in input_verification.errors)
 
 
 def test_whitespace_only_identities_and_revisions_are_rejected() -> None:
@@ -154,11 +154,11 @@ def test_whitespace_only_identities_and_revisions_are_rejected() -> None:
         bpmn=_artifact(ArtifactKind.BPMN, "  ", " ", content="<bpmn/>"),
     )
 
-    validation = validate_analysis_request(request)
+    input_verification = verify_analysis_request(request)
 
-    assert not validation.is_valid
-    assert any("scope.scope_id" in error for error in validation.errors)
-    assert any("target_process.process_id" in error for error in validation.errors)
-    assert any("target_process.revision" in error for error in validation.errors)
-    assert any("bpmn.artifact_id" in error for error in validation.errors)
-    assert any("bpmn.revision" in error for error in validation.errors)
+    assert not input_verification.is_verified
+    assert any("scope.scope_id" in error for error in input_verification.errors)
+    assert any("target_process.process_id" in error for error in input_verification.errors)
+    assert any("target_process.revision" in error for error in input_verification.errors)
+    assert any("bpmn.artifact_id" in error for error in input_verification.errors)
+    assert any("bpmn.revision" in error for error in input_verification.errors)

@@ -123,7 +123,7 @@ SourceKnowledgeGraphBuildResult(
 
 - Every supplied BPMN/scenario/test artifact receives an `ArtifactState`.
 - Statuses distinguish `GRAPH_REPRESENTED` from `DIAGNOSTIC_ONLY` (and the enum supports supplied/parsed/unprocessed for later steps).
-- Request-validation diagnostics are reused, not duplicated: `SourceKnowledgeGraphBuildResult.diagnostics` contains only new construction diagnostics; prior validation diagnostics are attached to the relevant artifact state.
+- Input-verification diagnostics are reused, not duplicated: `SourceKnowledgeGraphBuildResult.diagnostics` contains only new construction diagnostics; prior input-verification diagnostics are attached to the relevant artifact state.
 - BPMN structural failure is fatal for source KG construction and raises `BpmnParseError`. Scenario/Test failures are best-effort artifact diagnostics.
 - Output collections are ordered deterministically; artifact collection order does not change constructed output.
 

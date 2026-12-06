@@ -14,7 +14,7 @@ from pathlib import Path
 from validation_service.application.request import (
     AnalysisRequest,
     RawArtifact,
-    validate_analysis_request,
+    verify_analysis_request,
 )
 from validation_service.domain.artifacts import (
     AnalysisScope,
@@ -75,8 +75,8 @@ def main() -> None:
         ),
     )
 
-    validation = validate_analysis_request(request)
-    validation.require_valid()
+    input_verification = verify_analysis_request(request)
+    input_verification.require_verified()
 
     source_kg_builder = SourceKnowledgeGraphBuilder(
         bpmn_parser=ElementTreeBpmnParser(),
@@ -88,12 +88,12 @@ def main() -> None:
         bpmn=request.bpmn,
         scenarios=request.scenarios,
         test_cases=request.test_cases,
-        prior_diagnostics=validation.diagnostics,
+        prior_diagnostics=input_verification.diagnostics,
     )
 
-    print("=== Request validation ===")
-    print(f"errors={validation.errors}")
-    print(f"diagnostics={validation.diagnostics}")
+    print("=== Input verification ===")
+    print(f"errors={input_verification.errors}")
+    print(f"diagnostics={input_verification.diagnostics}")
 
     model = source_kg_result.model_graph.process_model
     print("\n=== Model KG ===")
@@ -184,4 +184,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

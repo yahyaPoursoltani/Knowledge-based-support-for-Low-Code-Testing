@@ -20,13 +20,25 @@ The supplied Gherkin Scenario is the operational behavioral reference. Service f
 
 Validating a Scenario involves the path Scenario → modelled representation → Test Case(s) → evidence; query findings and graph connectivity are intermediate signals, not validation by themselves.
 
+## Input Verification
+
+Structural and contractual correctness checking of incoming analysis requests and artifacts. Its responsibilities include required fields, artifact types/identifiers/revisions, required content, duplicate artifact identities, request-level structural consistency, and blocking errors vs non-blocking diagnostics.
+
+Input Verification is an engineering responsibility. It does **not** parse artifact contents, establish behavioral or semantic correspondence between models, scenarios, and test cases, or perform Requirements Validation.
+
+**Terminology constraint:** within the project-specific ubiquitous language, *Validation* is reserved for the scientific responsibility of requirements validation and its associated evidence, assessments, relationships, and conclusions. Structural/contractual checking of incoming requests and artifacts is called **Input Verification**.
+
 ## Verification (thesis-specific)
 
 Determining whether the **BPMN model itself** is built correctly and is technically/structurally valid: deadlocks or control-flow defects, exception handling, required services/dependencies, structural/technical soundness or executability.
 
-Conceptually: "Is the model built correctly?" Verification is **not** the responsibility of the Knowledge-Based Validation Service. This thesis-specific meaning must not be confused with the standard software-engineering usage (conformance of an implementation to a specification).
+Conceptually: "Is the model built correctly?" Verification is **not** the responsibility of the Knowledge-Based Validation Service. This thesis-specific meaning must not be confused with the standard software-engineering usage (conformance of an implementation to a specification). It is also distinct from Input Verification: Input Verification checks request/artifact contracts, not BPMN technical correctness.
 
-## Validation
+## Requirements Validation
+
+The scientific activity of discovering and assessing whether test cases support the validation of behavioral scenarios based on integrated knowledge, particularly the behavioral knowledge represented by models. It includes graph-derived behavioral evidence, evidence sufficiency assessment, and validation conclusions.
+
+Within the project-specific terminology, **Validation** refers to this responsibility and its associated concepts. This is not a claim that "input validation" is universally incorrect in software engineering.
 
 Determining whether modeled and tested behavior corresponds to the expected behavior expressed by the supplied behavioral Scenarios.
 

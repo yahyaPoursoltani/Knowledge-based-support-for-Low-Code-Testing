@@ -1,6 +1,6 @@
-"""Framework-independent Analysis Request contract and minimal validation.
+"""Framework-independent Analysis Request contract and input verification.
 
-Validation here is intentionally parse-free. It checks the request envelope,
+Input verification here is intentionally parse-free. It checks the request envelope,
 required external identities/revisions, artifact kinds, duplicates, and raw
 content presence. It does not parse BPMN/Gherkin/Test content; those checks and
 their artifact-level diagnostics belong to ingestion.
@@ -36,8 +36,8 @@ class AnalysisRequest:
 
 
 @dataclass(frozen=True, slots=True)
-class RequestValidation:
-    """Outcome of parse-free request validation.
+class RequestVerification:
+    """Outcome of parse-free input verification.
 
     ``errors`` are fatal request-envelope failures. ``diagnostics`` describe
     usable-artifact deficiencies that do not invalidate the whole request.
@@ -47,11 +47,11 @@ class RequestValidation:
     diagnostics: tuple[Diagnostic, ...] = ()
 
     @property
-    def is_valid(self) -> bool:
+    def is_verified(self) -> bool:
         """Return whether the request has no fatal envelope errors."""
         return not self.errors
 
-    def require_valid(self) -> None:
+    def require_verified(self) -> None:
         """Raise ``InvalidAnalysisRequest`` when fatal errors are present."""
         if self.errors:
             raise InvalidAnalysisRequest(self.errors)
@@ -67,7 +67,7 @@ def _is_content(value: object) -> bool:
     return isinstance(value, str)
 
 
-def _validate_artifact(
+def _verify_artifact(
     artifact: RawArtifact | None,
     *,
     expected_kind: ArtifactKind,
@@ -120,8 +120,8 @@ def _validate_artifact(
             seen[identity] = label
 
 
-def validate_analysis_request(request: AnalysisRequest) -> RequestValidation:
-    """Validate the request envelope without parsing any artifact content."""
+def verify_analysis_request(request: AnalysisRequest) -> RequestVerification:
+    """Verify the request envelope without parsing any artifact content."""
     errors: list[str] = []
     diagnostics: list[Diagnostic] = []
     seen: dict[tuple[ArtifactKind, str], str] = {}
@@ -145,7 +145,7 @@ def validate_analysis_request(request: AnalysisRequest) -> RequestValidation:
                     "scope.target_process.revision must be a non-empty revision"
                 )
 
-    _validate_artifact(
+    _verify_artifact(
         request.bpmn,
         expected_kind=ArtifactKind.BPMN,
         label="bpmn",
@@ -160,7 +160,7 @@ def validate_analysis_request(request: AnalysisRequest) -> RequestValidation:
         errors.append("scenarios must be a collection")
     else:
         for index, scenario in enumerate(scenarios):
-            _validate_artifact(
+            _verify_artifact(
                 scenario,
                 expected_kind=ArtifactKind.SCENARIO,
                 label=f"scenarios[{index}]",
@@ -175,7 +175,7 @@ def validate_analysis_request(request: AnalysisRequest) -> RequestValidation:
         errors.append("test_cases must be a collection")
     else:
         for index, test_case in enumerate(test_cases):
-            _validate_artifact(
+            _verify_artifact(
                 test_case,
                 expected_kind=ArtifactKind.TEST_CASE,
                 label=f"test_cases[{index}]",
@@ -185,12 +185,12 @@ def validate_analysis_request(request: AnalysisRequest) -> RequestValidation:
                 seen=seen,
             )
 
-    return RequestValidation(errors=tuple(errors), diagnostics=tuple(diagnostics))
+    return RequestVerification(errors=tuple(errors), diagnostics=tuple(diagnostics))
 
 
 __all__ = [
     "AnalysisRequest",
     "RawArtifact",
-    "RequestValidation",
-    "validate_analysis_request",
+    "RequestVerification",
+    "verify_analysis_request",
 ]

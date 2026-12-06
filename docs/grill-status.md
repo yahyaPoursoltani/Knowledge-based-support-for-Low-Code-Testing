@@ -50,11 +50,11 @@ Analysis Scope, Owning Process, Analysis Request, Analysis Result, Artifact Iden
 
 ## Working notes
 
-- Baseline commit `ba6c9d6` contains Steps 1–2 and the `SourceKnowledgeGraphBuilder` rename. The external-runtime-observation removal (ADR-0023) is uncommitted.
+- Baseline commit `7ab4096` contains Steps 1–2, the `SourceKnowledgeGraphBuilder` rename, and the ADR-0023 runtime-observation removal. Inspect actual git HEAD/status; a terminology refactor may be uncommitted.
 - Domain Concepts & Ubiquitous Language Grill is closed; see `docs/domain-concepts-summary.md` and ADR-0012–0015.
 - Prototype Architectural Baseline Grill is closed; see `docs/prototype-architecture-baseline.md` and ADR-0016–0020.
 - Graph-oriented vertical-slice Step 0 is complete; see `docs/vertical-slice-v0.md` and ADR-0021–0023.
-- Step 1 is complete: domain artifact/graph/analysis records; parse-free Analysis Request validation; deterministic content hashing and UKG state identity.
+- Step 1 is complete: domain artifact/graph/analysis records; parse-free input verification of the Analysis Request; deterministic content hashing and UKG state identity.
 - Step 2 is complete: deterministic BPMN/Gherkin/Test extraction into three source graphs, artifact processing records/diagnostics; see `docs/source-kg-extraction-v0.md`. External runtime observations are out of current scope (ADR-0023). Fixture integration, Neo4j graph/query persistence, orchestration, CLI, and REST remain unimplemented.
 - Durable handoff for a context reset: `docs/project-state-handoff.md`.
 - `Dataset/` and research-library binaries are git-ignored; `resource-structure.txt` is now tracked (stale UTF-16 inventory).

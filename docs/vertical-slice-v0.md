@@ -23,7 +23,7 @@ The UKG is constructed by integration and persisted; Cypher queries consume the 
 
 ## Planned implementation scope
 
-Steps 1–2 implement domain records, the Analysis Request contract, parse-free request validation, UKG content/state identity, and deterministic extraction into three source graph representations. They do **not** implement fixture integration, UKG construction, Cypher execution, Neo4j graph persistence, orchestration, CLI, or REST. The items below describe the complete planned slice; Steps 3–7 remain unimplemented.
+Steps 1–2 implement domain records, the Analysis Request contract, parse-free input verification, UKG content/state identity, and deterministic extraction into three source graph representations. They do **not** implement fixture integration, UKG construction, Cypher execution, Neo4j graph persistence, orchestration, CLI, or REST. The items below describe the complete planned slice; Steps 3–7 remain unimplemented.
 
 1. One self-contained Analysis Request: BPMN XML, per-scenario Gherkin snippets, Test JSON, external identities/revisions, content hashes. **Implemented (Step 1).**
 2. Minimal deterministic extraction into three source graph representations with provenance. **Implemented (Step 2; see `docs/source-kg-extraction-v0.md`).**
@@ -201,7 +201,7 @@ external artifact identity/revision
 ## Module responsibilities
 
 - `domain/`: artifact/provenance records; source graph and UKG records; query findings; analysis records.
-- `application/`: request validation, state key/IDs, orchestration, ports (UKG, run/result, integration, query, stages), serialization.
+- `application/`: input verification, state key/IDs, orchestration, ports (UKG, run/result, integration, query, stages), serialization.
 - `ingestion/`: parser contracts and source knowledge graph construction.
 - `analysis/`: fixture integration, query-driven structural traceability, empty candidate discovery, not-assessed validation.
 - `infrastructure/`: BPMN/Gherkin/Test parsers; atomic Neo4j graph/run/result adapters; Cypher adapter; constraints.
@@ -211,7 +211,7 @@ Dependency direction remains `domain <- application/ingestion <- analysis/infras
 
 ## Incremental implementation steps
 
-1. Domain graph/artifact/analysis records; request validation; state key including content hash + construction version. Unit tests only. **Step 1: implemented.**
+1. Domain graph/artifact/analysis records; input verification; state key including content hash + construction version. Unit tests only. **Step 1: implemented.**
 2. Deterministic parsers → three source graphs + artifact processing records/diagnostics. Unit tests. **Step 2: implemented; no integration/UKG/query.**
 3. Fixture integration → UKG graph; fake query/stages; orchestrator, evidence candidates, stage order, no scientific claims. Unit tests.
 4. Neo4j graph/query/run-result adapters with transactions/constraints/version isolation. Integration tests.

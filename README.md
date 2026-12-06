@@ -132,7 +132,7 @@ Three outcome classes are distinct:
 
 1. **Input Failure** — the request is structurally unusable (request-level fatal failure, see above). Explicit; nothing is analyzed.
 2. **Completed Analysis** — the analysis finished over the usable supplied artifacts. The result may legitimately contain unresolved, partial, or insufficient-evidence conclusions caused by artifact/evidence incompleteness (e.g. incomplete test definitions).
-3. **Execution Failure** — the request was valid, but the analysis did not complete because of an operational limit (timeout, cancellation, resource exhaustion, other cutoff). No incomplete semantic result may be presented as a validation conclusion; the service returns an explicit execution/operational failure.
+3. **Execution Failure** — the request passed input verification, but the analysis did not complete because of an operational limit (timeout, cancellation, resource exhaustion, other cutoff). No incomplete semantic result may be presented as a validation conclusion; the service returns an explicit execution/operational failure.
 
 Artifact/evidence incompleteness and analysis-execution incompleteness therefore have different semantics and must never be conflated. Error codes, HTTP statuses, and concrete timeout values are not defined yet; the execution limit remains an operational configuration concern.
 
