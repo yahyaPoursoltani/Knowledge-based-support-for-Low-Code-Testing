@@ -1,8 +1,8 @@
 # Project State Handoff
 
 - **Updated:** 2026-12-16
-- **Starting baseline (historical):** `8f1171c486e306ebb835da85b9cf8c892f8f723a` — `refactor(terminology): distinguish input verification from requirements validation`
-- **Current state:** Step 3A is implemented in the working tree; changes may be uncommitted until reviewed. Inspect the actual Git HEAD and `git status` before relying on this file for commit state.
+- **Starting baseline for Step 3B (historical):** `75f0c4809127a7ff2fd475f3c46504fc47146de9` — `feat(integration): construct versioned in-memory UKG with explicit fixtures`
+- **Current state:** Step 3B is implemented in the working tree; changes may be uncommitted until reviewed. Inspect actual Git HEAD and `git status` before relying on this file for commit state.
 - **Purpose:** durable context for a future session after context reset. Sources of truth: this handoff, `AGENTS.md`, `CONTEXT.md`, `README.md`, `docs/vertical-slice-v0.md`, `docs/source-kg-extraction-v0.md`, and `docs/adr/`.
 
 ## Current architecture in one paragraph
@@ -25,47 +25,41 @@ External test execution and runtime observations are **out of current scope** (A
 
 - **Step 1 complete:** pure domain artifact/graph/analysis records; `AnalysisRequest`; parse-free input verification; content hashing and UKG state identity.
 - **Step 2 complete:** deterministic BPMN/Gherkin/Test extraction; three source graphs; artifact processing records/diagnostics; `SourceKnowledgeGraphBuilder` with exactly three parsers.
-- **Step 3A complete (in-memory):**
-  - `analysis/knowledge_graph_integration.py`: `KnowledgeGraphIntegrator`, `FixtureMappingSpec`, `FixtureArtifactBinding`, `KnowledgeGraphIntegrationResult`, `KnowledgeGraphIntegrationError`, deterministic fixture fingerprinting, fixture applicability/endpoint checking, diagnostics, and unmapped-artifact reporting.
-  - `analysis/fixtures/loan_approval.py`: explicit service-side fixture declarations for the loan-approval sample (four mappings, fixed artifact identity/revision/content-hash bindings).
-  - `domain/ukg_version.py`: canonical effective construction-version representation and parsing/verification.
-  - `application/ukg_identity.py`: `UKG_CONSTRUCTION_VERSION = "ukg-construction-v1"`, `UKG_SCHEMA_VERSION = "ukg-schema-v0"`, and `build_ukg_version()`; existing `UKG_STATE_KEY_SCHEMA = "ukg-state-key-v2"` and `compute_ukg_state_key()` semantics preserved.
-  - `scripts/demo_source_kg.py`: constructs and prints the in-memory UKG after source-KG construction; remains Neo4j-free and is still the temporary composition/inspection path.
-- **Step 3B pending:** shared application orchestration and application ports are not implemented.
-- **Step 3C pending:** analysis pipeline, fake query adapters, structural findings, and Analysis Result construction are not implemented.
-- **Steps 4–7 pending:** Neo4j persistence/querying, bootstrap/CLI, REST API, end-to-end verification.
-- Last verified results for Step 3A working tree: **88 passed, 1 deselected** (Neo4j integration skipped because `NEO4J_PASSWORD` was not exported); Ruff passed; extended demo executed without Neo4j.
+- **Step 3A complete (in-memory):** `KnowledgeGraphIntegrator`, explicit service-side fixture declarations, fixture applicability/content-state bindings, deterministic fixture fingerprints, canonical effective construction versions, integration diagnostics, and unmapped-artifact reporting.
+- **Step 3B complete in working tree:** shared application orchestration and construction ports:
+  - `application/analysis_orchestrator.py`: `AnalysisOrchestrator.construct_ukg(request)` and intermediate `UkgConstructionResult`.
+  - `application/ports/construction.py`: `SourceKnowledgeGraphConstructionPort` and `KnowledgeGraphIntegrationPort`.
+  - `domain/construction.py`: canonical shared `SourceKnowledgeGraphBuildResult` and `KnowledgeGraphIntegrationResult`; previous import paths are re-exports of the same class objects.
+  - `bootstrap.py`: generic `create_in_memory_application(fixture_mappings=...)` factory; existing Neo4j connectivity helpers use lazy imports so the in-memory path does not load the Neo4j driver.
+  - `scripts/demo_source_kg.py`: same filename/sample paths/output sections; delegates processing to `AnalysisOrchestrator` through the bootstrap factory; no direct parser/builder/integrator/version sequencing.
+  - Malformed fixture declarations now raise `KnowledgeGraphIntegrationError` consistently from `fixture_fingerprint`, `integrate()`, and `compute_fixture_fingerprint()` before raw fingerprint access errors.
+- **Step 3C pending:** analysis pipeline, fake query adapters, structural findings, evidence candidates, and Analysis Result construction are not implemented.
+- **Steps 4–7 pending:** Neo4j persistence/querying, production bootstrap/CLI, REST API, end-to-end verification.
+- Last verified results for Step 3B working tree: **110 passed, 1 deselected** (Neo4j integration skipped because `NEO4J_PASSWORD` was not exported); Ruff passed; extended demo output matches the Step 3A baseline and executes without Neo4j.
 - Sample inputs: `data/sample/loan-approval/{loan-approval.bpmn,scenario.feature,test-case.json}`.
 
-## Committed baseline and current changes
+## Request-to-UKG consistency and port obligations
 
-The historical starting baseline `8f1171c` contains the terminology refactor and builds on the ADR-0023 observation-free construction baseline (`7ab4096`) and prior source-KG work. It is not guaranteed to be the current HEAD.
-
-ADR-0023 baseline facts:
-
-- Removed `ExecutionObservation`, `TestExecution`, `ArtifactKind.EXECUTION_OBSERVATION`, `TestCase.executions`, observation parser/contract/module, and sample observation file.
-- `AnalysisRequest` now has only BPMN, scenarios, Test Cases, scope, optional request id.
-- `SourceKnowledgeGraphBuilder` takes exactly BPMN/Gherkin/Test parsers; `build()` has no observations parameter.
-- Processing inventory reports three artifacts, not four.
-- `UKG_STATE_KEY_SCHEMA` is **`ukg-state-key-v2`**; use the new construction version `ukg-construction-v1` (approved for Step 3A), not an observation-era version.
-- ADR-0023 documents the decision and supersession notes; ADR-0021 distinguishes UKG construction from read-only UKG analysis.
-
-Step 3A working-tree state (verify with `git status`; may be uncommitted):
-
-- Fixture declarations are bound to fixed artifact identities/revisions/content hashes; stale mappings produce diagnostics and are skipped rather than silently applied.
-- Structurally invalid fixture declarations/applicable mappings raise `KnowledgeGraphIntegrationError`.
-- Effective construction version is canonical JSON prefixed with `ukg-construction-version:` binding base construction version, schema version, and fixture fingerprint; integrator verifies supplied `UkgVersion` matches configured fixture fingerprint/schema metadata and deterministic `ukg-<state_key>` version ID convention.
-- Request-to-source-graph consistency remains a caller responsibility in Step 3A; shared orchestration must centralize it in Step 3B.
-- ADR-0022 revision/content integrity diagnostic remains a **future obligation** when historical artifact-state lookup becomes available (future orchestration/persistence boundary); Step 3A only preserves current content hashes and distinguishes states via state key.
+- `AnalysisOrchestrator.construct_ukg()` performs Input Verification once, calls `require_verified()`, passes the same request fields/diagnostics to source construction, gets the configured integrator's `fixture_fingerprint`, calls existing `build_ukg_version(request, fixture_fingerprint=...)`, then sends the source graphs/states and version to integration.
+- `SourceKnowledgeGraphConstructionPort` implementations must produce graph records and artifact states corresponding to supplied artifacts and prior diagnostics.
+- `KnowledgeGraphIntegrationPort` implementations must preserve supplied source graphs/states and construct the UKG under the supplied version. Its `fixture_fingerprint` property is the V0 fixture-specific construction-context contract; future automatic integration may need a more general context contract.
+- No identity algorithms are duplicated in orchestration; `UKG_STATE_KEY_SCHEMA = "ukg-state-key-v2"`, `compute_ukg_state_key()`, `build_ukg_version()`, canonical construction-version formatting/parsing, fixture declarations/hashes, and deterministic fixture/UKG identities are unchanged.
+- ADR-0022 revision/content integrity diagnostic remains a **future obligation** when historical artifact-state lookup becomes available; no persistence subsystem was introduced in Step 3B.
 
 ## Key constraints / do not reintroduce
 
 - No external runtime observations, execution traces, execution engines, Passed/Failed dependencies, or speculative observation interfaces unless a new explicit architectural decision authorizes them.
-- Do not begin Step 3B/3C or Steps 4–7 without explicit instruction: no orchestrator, application ports, repository implementations, Cypher/fake query adapters, analysis stages, CLI, REST, LLM extraction, or validation algorithms yet.
+- Do not begin Step 3C or Steps 4–7 without explicit instruction: no analysis stages, query ports/adapters/Cypher, repository ports/implementations, Neo4j persistence, Analysis Run/Result construction, CLI, REST, LLM extraction, or validation algorithms yet.
 - Do not treat graph paths, query results, LLM output, integration mappings, or structural correspondence as validation evidence or scientific gaps by themselves.
 - Preserve the UKG / Analysis Result separation and read-only query rule.
 - Keep source-graph construction and UKG construction conceptually distinct.
-- Preserve architecture boundaries: Step 3A analysis code imports only standard library + domain; it does not import `ingestion`, `application`, `infrastructure`, or Neo4j.
+- Preserve architecture boundaries:
+  - domain imports only standard library + domain;
+  - application imports only domain (not ingestion/analysis/infrastructure/web/bootstrap/cli);
+  - ingestion imports only domain;
+  - analysis does not import ingestion or outer/infrastructure layers;
+  - concrete wiring lives in `bootstrap.py`; Neo4j helpers are lazy for in-memory paths.
+- Do not commit or push unless explicitly instructed.
 
 ## Important documents
 
@@ -74,7 +68,7 @@ Step 3A working-tree state (verify with `git status`; may be uncommitted):
 - `docs/adr/0022-artifact-content-integrity-and-ukg-identity.md` — identity/versioning; v2 change noted.
 - `AGENTS.md` — constraints for AI sessions.
 - `CONTEXT.md` — terminology including Input Verification, Requirements Validation, Test Case Definition, External Test Execution/Runtime Observation, Graph-Derived Behavioral Evidence.
-- `docs/vertical-slice-v0.md`, `docs/source-kg-extraction-v0.md`, `docs/prototype-architecture-baseline.md` — approved slice and extraction baseline; Step 3A notes and remaining Steps 3B/3C/4–7 limitations.
+- `docs/vertical-slice-v0.md`, `docs/source-kg-extraction-v0.md`, `docs/prototype-architecture-baseline.md` — approved slice, Step 3A/3B notes, and remaining Step 3C/4–7 limitations.
 
 ## Research-source note
 
@@ -82,5 +76,5 @@ The local `proposal.pdf` and `sosym-Article.pdf` were reviewed with targeted sea
 
 ## Next action
 
-1. Inspect actual `git status`; review the Step 3A working-tree changes in PyCharm (suggested commit message: `feat(integration): construct versioned in-memory UKG with explicit fixtures`). Do not commit unless instructed.
-2. After explicit approval, implement Step 3B (shared application orchestration and necessary application ports), then Step 3C; do not begin them automatically.
+1. Inspect actual `git status`; review Step 3B working-tree changes in PyCharm. Suggested commit message: `feat(application): introduce shared UKG construction orchestration and ports`. Do not commit unless instructed.
+2. After explicit approval, implement Step 3C; do not begin it automatically.

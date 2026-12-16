@@ -7,8 +7,6 @@ UKG, execute Cypher, or perform requirements validation.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from validation_service.domain.artifacts import (
     AnalysisScope,
     ArtifactIdentity,
@@ -18,8 +16,8 @@ from validation_service.domain.artifacts import (
     Diagnostic,
     RawArtifact,
 )
+from validation_service.domain.construction import SourceKnowledgeGraphBuildResult
 from validation_service.domain.graph import (
-    ModelGraph,
     Scenario,
     ScenarioGraph,
     TestCase,
@@ -32,17 +30,6 @@ from validation_service.ingestion.contracts import (
     GherkinParser,
     TestCaseParser,
 )
-
-
-@dataclass(frozen=True, slots=True)
-class SourceKnowledgeGraphBuildResult:
-    """Three source graphs plus processing inventory and new diagnostics."""
-
-    model_graph: ModelGraph
-    scenario_graph: ScenarioGraph
-    test_graph: TestGraph
-    artifact_states: tuple[ArtifactState, ...]
-    diagnostics: tuple[Diagnostic, ...]
 
 
 def _prior_for(
@@ -127,9 +114,11 @@ class SourceKnowledgeGraphBuilder:
     ) -> SourceKnowledgeGraphBuildResult:
         """Build source graphs and artifact processing records.
 
-        BPMN structural failures raise ``BpmnParseError``. Scenario/Test failures
-        are recorded as artifact diagnostics. ``prior_diagnostics`` are
-        request-validation diagnostics, reused rather than duplicated.
+        Implementations must produce graph records and artifact states
+        corresponding to the supplied artifacts. BPMN structural failures raise
+        ``BpmnParseError``. Scenario/Test failures are recorded as artifact
+        diagnostics. ``prior_diagnostics`` are input-verification diagnostics,
+        reused rather than duplicated.
         """
         model_graph = self._bpmn_parser.parse(bpmn, scope)
         bpmn_identity = ArtifactIdentity(

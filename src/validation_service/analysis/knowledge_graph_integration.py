@@ -19,6 +19,7 @@ from validation_service.domain.artifacts import (
     Diagnostic,
     Provenance,
 )
+from validation_service.domain.construction import KnowledgeGraphIntegrationResult
 from validation_service.domain.graph import (
     IntegrationMapping,
     MappingRelation,
@@ -61,15 +62,6 @@ class FixtureMappingSpec:
     target_artifact: FixtureArtifactBinding
 
 
-@dataclass(frozen=True, slots=True)
-class KnowledgeGraphIntegrationResult:
-    """Result of in-memory UKG integration."""
-
-    ukg: UkgGraph
-    unmapped_artifacts: tuple[ArtifactIdentity, ...]
-    diagnostics: tuple[Diagnostic, ...]
-
-
 class KnowledgeGraphIntegrationError(ValueError):
     """Raised when fixture declarations or applicable mappings are invalid."""
 
@@ -110,12 +102,12 @@ def compute_fixture_fingerprint(
     fixture_mappings: tuple[FixtureMappingSpec, ...],
 ) -> str:
     """Return a deterministic SHA-256 fingerprint of fixture declarations."""
+    syntax_errors = _fixture_syntax_errors(fixture_mappings)
+    if syntax_errors:
+        raise KnowledgeGraphIntegrationError(syntax_errors)
+
     entries: list[dict[str, object]] = []
     for mapping in sorted(fixture_mappings, key=lambda item: item.mapping_id):
-        if not isinstance(mapping, FixtureMappingSpec):
-            raise TypeError("fixture mapping must be a FixtureMappingSpec")
-        if not isinstance(mapping.relation, MappingRelation):
-            raise TypeError("fixture mapping relation must be a MappingRelation")
         entries.append(
             {
                 "mapping_id": mapping.mapping_id,
@@ -195,7 +187,7 @@ def _binding_errors(binding: FixtureArtifactBinding, *, label: str) -> list[str]
     return errors
 
 
-def _fixture_declaration_errors(
+def _fixture_syntax_errors(
     fixture_mappings: tuple[FixtureMappingSpec, ...],
 ) -> tuple[str, ...]:
     errors: list[str] = []
@@ -220,9 +212,6 @@ def _fixture_declaration_errors(
 
         if not isinstance(mapping.relation, MappingRelation):
             errors.append(f"{label}.relation must be a MappingRelation")
-            expected_source_kind = None
-        else:
-            expected_source_kind = _RELATION_SOURCE_KIND[mapping.relation]
 
         if not _is_non_empty_text(mapping.source_element_id):
             errors.append(f"{label}.source_element_id must be a non-empty identifier")
@@ -238,15 +227,27 @@ def _fixture_declaration_errors(
             _binding_errors(mapping.target_artifact, label=f"{label}.target_artifact")
         )
 
+    return tuple(errors)
+
+
+def _fixture_declaration_errors(
+    fixture_mappings: tuple[FixtureMappingSpec, ...],
+) -> tuple[str, ...]:
+    errors = list(_fixture_syntax_errors(fixture_mappings))
+
+    for index, mapping in enumerate(fixture_mappings):
+        if not isinstance(mapping, FixtureMappingSpec):
+            continue
+        if not isinstance(mapping.relation, MappingRelation):
+            continue
+        label = f"fixture_mappings[{index}]"
+        expected_source_kind = _RELATION_SOURCE_KIND[mapping.relation]
         source_binding = mapping.source_artifact
         target_binding = mapping.target_artifact
         if isinstance(source_binding, FixtureArtifactBinding) and isinstance(
             source_binding.identity, ArtifactIdentity
         ) and isinstance(source_binding.identity.kind, ArtifactKind):
-            if (
-                expected_source_kind is not None
-                and source_binding.identity.kind is not expected_source_kind
-            ):
+            if source_binding.identity.kind is not expected_source_kind:
                 errors.append(
                     f"{label}.source_artifact.kind must be "
                     f"{expected_source_kind.value} for {mapping.relation.value}"
@@ -418,6 +419,9 @@ class KnowledgeGraphIntegrator:
     @property
     def fixture_fingerprint(self) -> str:
         """Return the deterministic fingerprint of configured fixture declarations."""
+        declaration_errors = _fixture_declaration_errors(self._fixture_mappings)
+        if declaration_errors:
+            raise KnowledgeGraphIntegrationError(declaration_errors)
         return compute_fixture_fingerprint(self._fixture_mappings)
 
     def integrate(
@@ -429,11 +433,22 @@ class KnowledgeGraphIntegrator:
         artifact_states: tuple[ArtifactState, ...],
         ukg_version: UkgVersion,
     ) -> KnowledgeGraphIntegrationResult:
-        """Construct an explicit in-memory UKG for the supplied source graphs."""
-        errors: list[str] = list(
-            _ukg_version_errors(ukg_version, self.fixture_fingerprint)
+        """Construct an explicit in-memory UKG for the supplied source graphs.
+
+        The supplied version must correspond to this integrator's configured
+        fixture declarations and schema metadata. Source graphs and artifact
+        states are preserved; the integrator does not verify raw requests.
+        """
+        declaration_errors = _fixture_declaration_errors(self._fixture_mappings)
+        if declaration_errors:
+            raise KnowledgeGraphIntegrationError(declaration_errors)
+
+        expected_fixture_fingerprint = compute_fixture_fingerprint(
+            self._fixture_mappings
         )
-        errors.extend(_fixture_declaration_errors(self._fixture_mappings))
+        errors: list[str] = list(
+            _ukg_version_errors(ukg_version, expected_fixture_fingerprint)
+        )
 
         if not isinstance(model_graph, ModelGraph):
             errors.append("model_graph must be a ModelGraph")

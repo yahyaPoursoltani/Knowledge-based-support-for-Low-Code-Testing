@@ -1,6 +1,6 @@
 # Vertical Slice V0 — Graph-Oriented Plan
 
-- **Status:** Approved implementation plan. Steps 1–2 and Step 3A (in-memory fixture integration/UKG construction) are implemented. Steps 3B, 3C, and 4–7 are not implemented.
+- **Status:** Approved implementation plan. Steps 1–2, Step 3A (in-memory fixture integration/UKG construction), and Step 3B (shared application orchestration/ports) are implemented. Step 3C and Steps 4–7 are not implemented.
 - **Date:** 2026-12-01
 - **Authority:** ADR-0021, ADR-0022, ADR-0023, ADR-0005, ADR-0009, ADR-0017, ADR-0019, ADR-0012, ADR-0014
 - **Scope:** First executable graph-oriented vertical slice only. No final ontology, validation algorithm, or established validation relationship.
@@ -23,11 +23,11 @@ The UKG is constructed by integration and persisted; Cypher queries consume the 
 
 ## Planned implementation scope
 
-Steps 1–2 implement domain records, the Analysis Request contract, parse-free input verification, UKG content/state identity, and deterministic extraction into three source graph representations. Step 3A adds explicit service-side fixture integration and in-memory UKG construction. Steps 3B, 3C, and 4–7 do **not** yet implement shared orchestration/ports, analysis stages/fake querying, Cypher execution, Neo4j graph persistence, CLI, or REST. The items below describe the complete planned slice; Steps 3B, 3C, and 4–7 remain unimplemented.
+Steps 1–2 implement domain records, the Analysis Request contract, parse-free input verification, UKG content/state identity, and deterministic extraction into three source graph representations. Step 3A adds explicit service-side fixture integration and in-memory UKG construction. Step 3B adds shared application orchestration and application-owned construction ports; the demo delegates to that shared workflow. Step 3C and Steps 4–7 do **not** yet implement analysis stages/fake querying, Cypher execution, Neo4j graph persistence, CLI, or REST. The items below describe the complete planned slice; Step 3C and Steps 4–7 remain unimplemented.
 
 1. One self-contained Analysis Request: BPMN XML, per-scenario Gherkin snippets, Test JSON, external identities/revisions, content hashes. **Implemented (Step 1).**
 2. Minimal deterministic extraction into three source graph representations with provenance. **Implemented (Step 2; see `docs/source-kg-extraction-v0.md`).**
-3. Explicit service-side fixture integration into a UKG version with `basis = explicit_fixture`. **Step 3A implemented in memory:** `analysis/knowledge_graph_integration.py` constructs `UkgGraph` from explicit fixture declarations and preserves source graphs/states; integration diagnostics and unmapped-artifact reporting are in place. Shared orchestration/ports and analysis stages remain Step 3B/3C.
+3. Explicit service-side fixture integration into a UKG version with `basis = explicit_fixture`. **Step 3A implemented in memory:** `analysis/knowledge_graph_integration.py` constructs `UkgGraph` from explicit fixture declarations and preserves source graphs/states; integration diagnostics and unmapped-artifact reporting are in place. **Step 3B implemented:** `application/analysis_orchestrator.py` coordinates Input Verification, source construction, UKG identity/version construction, and integration through application-owned Protocols; `scripts/demo_source_kg.py` invokes this shared workflow. Analysis stages remain Step 3C.
 4. Atomic persistence/retrieval of the UKG graph in the existing Neo4j.
 5. One predefined, parameterized, read-only Cypher query across Scenario → Model → Test/Assertion.
 6. Query findings with source provenance; provisional evidence candidates.
@@ -207,22 +207,39 @@ external artifact identity/revision
   - The loan-approval sample uses four explicit mappings only; Scenario and Test step ordering remains intentionally different, and no `VALIDATES` relationship or scientific claim is produced.
   - `scripts/demo_source_kg.py` remains the temporary executable composition path and prints the in-memory UKG, mappings, unmapped artifacts, diagnostics, and summary; it requires no Neo4j, Docker, or external services.
 
+## Step 3B implementation notes
+
+- `AnalysisOrchestrator` (`application/analysis_orchestrator.py`) owns the sequential workflow via `construct_ukg(request)`:
+  Input Verification → source KG construction → configured fixture fingerprint → `build_ukg_version(request, ...)` → Knowledge Graph Integration → `UkgConstructionResult`.
+- Application-owned Protocols live in `application/ports/construction.py`:
+  - `SourceKnowledgeGraphConstructionPort.build(...)`
+  - `KnowledgeGraphIntegrationPort.fixture_fingerprint` and `.integrate(...)`
+- Concrete `SourceKnowledgeGraphBuilder` and `KnowledgeGraphIntegrator` satisfy the Protocols structurally; no adapter wrappers are introduced.
+- `SourceKnowledgeGraphBuildResult` and `KnowledgeGraphIntegrationResult` live canonically in `domain/construction.py`. Their previous import paths are re-exports of the same class objects.
+- `UkgConstructionResult` is an intermediate application result containing `input_verification`, `source_kg_result`, and `integration_result`, with `ukg` and `ukg_version` properties. It is **not** a completed `AnalysisResult` and does not introduce run IDs, analysis-method versions, query findings, or scientific outcomes.
+- The verified request drives both source construction and UKG identity; the integrator's actual fixture fingerprint participates in identity and its existing version-consistency safeguards remain active. Request-to-source-graph consistency remains a contract obligation of the source-construction port implementation.
+- `bootstrap.create_in_memory_application(...)` wires concrete parsers/builder/integrator/orchestrator; it contains no fixture data or processing logic. Neo4j connectivity helpers are lazily imported so the in-memory path does not load/initialize the Neo4j driver.
+- `scripts/demo_source_kg.py` keeps its filename/sample paths/output sections and delegates processing to `AnalysisOrchestrator` through the bootstrap factory.
+- Fixture-specific `fixture_fingerprint` is the V0 integration construction-context contract; future automatic integration may need a more general context contract.
+- Malformed fixture declarations are checked before fingerprint computation in both `fixture_fingerprint` and `integrate()`, preserving `KnowledgeGraphIntegrationError` behavior. Valid fixture fingerprints/UKG identities are unchanged.
+- Manual debugging path: in `scripts/demo_source_kg.py`, set a breakpoint at `application.construct_ukg(request)` and Step Into. Inspect sequential variables `input_verification`, `source_kg_result`, `fixture_fingerprint`, `ukg_version`, `integration_result`, and the returned `UkgConstructionResult` (`result.input_verification`, `result.source_kg_result`, `result.integration_result`, `result.ukg`, `result.ukg_version`). After returning, inspect `result` before `_print_result(result)`. No Neo4j, Docker, credentials, or external services are required.
+
 ## Module responsibilities
 
-- `domain/`: artifact/provenance records; source graph and UKG records; query findings; analysis records.
-- `application/`: input verification, state key/IDs, orchestration, ports (UKG, run/result, integration, query, stages), serialization.
-- `ingestion/`: parser contracts and source knowledge graph construction.
+- `domain/`: artifact/provenance records; source graph and UKG records; shared construction-result records (`construction.py`); query findings; analysis records.
+- `application/`: input verification, state key/IDs, `AnalysisOrchestrator`/`UkgConstructionResult`, and outbound ports (`ports/construction.py` for Step 3B; future repositories/query/stages remain deferred).
+- `ingestion/`: parser contracts and source knowledge graph construction (re-exports `SourceKnowledgeGraphBuildResult` from `domain/construction.py`).
 - `analysis/`: explicit fixture integration (`knowledge_graph_integration.py`, `fixtures/loan_approval.py`), query-driven structural traceability, empty candidate discovery, not-assessed validation.
 - `infrastructure/`: BPMN/Gherkin/Test parsers; atomic Neo4j graph/run/result adapters; Cypher adapter; constraints.
-- `api/`, `cli/`: thin inbound adapters; `bootstrap.py`: composition/lifecycle.
+- `api/`, `cli/`: thin inbound adapters; `bootstrap.py`: composition/lifecycle, including generic in-memory application factory and lazy Neo4j helpers.
 
-Dependency direction remains `domain <- application/ingestion <- analysis/infrastructure <- bootstrap <- REST/CLI`. Core does not import Neo4j, Cypher, FastAPI, or parsers.
+Dependency direction remains `domain <- application/ingestion <- analysis/infrastructure <- bootstrap <- REST/CLI`. Application imports only domain (not ingestion/analysis/infrastructure). Analysis must not import ingestion or outer/infrastructure layers. Core does not import Neo4j, Cypher, FastAPI, or parsers.
 
 ## Incremental implementation steps
 
 1. Domain graph/artifact/analysis records; input verification; state key including content hash + construction version. Unit tests only. **Step 1: implemented.**
 2. Deterministic parsers → three source graphs + artifact processing records/diagnostics. Unit tests. **Step 2: implemented; no integration/UKG/query.**
-3. Fixture integration → UKG graph; fake query/stages; orchestrator, evidence candidates, stage order, no scientific claims. Unit tests. **Step 3A: implemented (in-memory fixture integration/UKG construction; no orchestration, query, or analysis stages). Step 3B/3C pending.**
+3. Fixture integration → UKG graph; fake query/stages; orchestrator, evidence candidates, stage order, no scientific claims. Unit tests. **Step 3A: implemented (in-memory fixture integration/UKG construction). Step 3B: implemented (shared application orchestration and construction ports; no query or analysis stages). Step 3C pending.**
 4. Neo4j graph/query/run-result adapters with transactions/constraints/version isolation. Integration tests.
 5. Bootstrap, CLI, sample positive/negative requests.
 6. REST API, `__main__` entrypoint, PyCharm/run.bat conflict guard.

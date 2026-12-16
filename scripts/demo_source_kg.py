@@ -1,10 +1,10 @@
-﻿r"""Step 2/3A demo: source graphs and in-memory integrated UKG construction.
+﻿r"""Step 2/3A/3B demo: shared in-memory source-KG and UKG workflow.
 
 Run from the repository root with the project virtual environment:
 
     .\.venv\Scripts\python.exe scripts\demo_source_kg.py
 
-No Neo4j, Docker, or additional dependencies are required.
+No Neo4j, Docker, credentials, or additional dependencies are required.
 """
 
 from __future__ import annotations
@@ -14,15 +14,11 @@ from pathlib import Path
 from validation_service.analysis.fixtures.loan_approval import (
     LOAN_APPROVAL_FIXTURE_MAPPINGS,
 )
-from validation_service.analysis.knowledge_graph_integration import (
-    KnowledgeGraphIntegrator,
+from validation_service.application.analysis_orchestrator import (
+    UkgConstructionResult,
 )
-from validation_service.application.request import (
-    AnalysisRequest,
-    RawArtifact,
-    verify_analysis_request,
-)
-from validation_service.application.ukg_identity import build_ukg_version
+from validation_service.application.request import AnalysisRequest, RawArtifact
+from validation_service.bootstrap import create_in_memory_application
 from validation_service.domain.artifacts import (
     AnalysisScope,
     ArtifactKind,
@@ -30,10 +26,6 @@ from validation_service.domain.artifacts import (
     TargetProcessRef,
 )
 from validation_service.domain.graph import MappingRelation
-from validation_service.infrastructure.parsers.bpmn_xml import ElementTreeBpmnParser
-from validation_service.infrastructure.parsers.gherkin import LineGherkinParser
-from validation_service.infrastructure.parsers.test_json import JsonTestCaseParser
-from validation_service.ingestion.source_kg_builder import SourceKnowledgeGraphBuilder
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SAMPLE_DIR = REPO_ROOT / "data" / "sample" / "loan-approval"
@@ -43,21 +35,12 @@ def _read(name: str) -> str:
     return (SAMPLE_DIR / name).read_text(encoding="utf-8")
 
 
-def _provenance_text(provenance: Provenance) -> str:
-    artifact = provenance.artifact
-    return (
-        f"{artifact.kind.value}:{artifact.artifact_id}@{artifact.revision} "
-        f"content_hash={provenance.content_hash}"
-    )
-
-
-def main() -> None:
-    """Build the sample request and print the extracted source graphs."""
+def _build_sample_request() -> AnalysisRequest:
     scope = AnalysisScope(
         scope_id="demo-scope-1",
         target_process=TargetProcessRef(process_id="loan-process", revision="r1"),
     )
-    request = AnalysisRequest(
+    return AnalysisRequest(
         scope=scope,
         bpmn=RawArtifact(
             kind=ArtifactKind.BPMN,
@@ -83,40 +66,21 @@ def main() -> None:
         ),
     )
 
-    input_verification = verify_analysis_request(request)
-    input_verification.require_verified()
 
-    source_kg_builder = SourceKnowledgeGraphBuilder(
-        bpmn_parser=ElementTreeBpmnParser(),
-        gherkin_parser=LineGherkinParser(),
-        test_case_parser=JsonTestCaseParser(),
-    )
-    source_kg_result = source_kg_builder.build(
-        scope=request.scope,
-        bpmn=request.bpmn,
-        scenarios=request.scenarios,
-        test_cases=request.test_cases,
-        prior_diagnostics=input_verification.diagnostics,
+def _provenance_text(provenance: Provenance) -> str:
+    artifact = provenance.artifact
+    return (
+        f"{artifact.kind.value}:{artifact.artifact_id}@{artifact.revision} "
+        f"content_hash={provenance.content_hash}"
     )
 
-    kg_integrator = KnowledgeGraphIntegrator(
-        fixture_mappings=LOAN_APPROVAL_FIXTURE_MAPPINGS,
-    )
 
-    ukg_version = build_ukg_version(
-        request,
-        fixture_fingerprint=kg_integrator.fixture_fingerprint,
-    )
-
-    integration_result = kg_integrator.integrate(
-        model_graph=source_kg_result.model_graph,
-        scenario_graph=source_kg_result.scenario_graph,
-        test_graph=source_kg_result.test_graph,
-        artifact_states=source_kg_result.artifact_states,
-        ukg_version=ukg_version,
-    )
-
-    ukg = integration_result.ukg
+def _print_result(result: UkgConstructionResult) -> None:
+    """Print the shared verification, source-KG, integration, and UKG results."""
+    input_verification = result.input_verification
+    source_kg_result = result.source_kg_result
+    integration_result = result.integration_result
+    ukg = result.ukg
 
     print("=== Input verification ===")
     print(f"errors={input_verification.errors}")
@@ -270,6 +234,19 @@ def main() -> None:
         "\nUKG construction completed in memory; Neo4j persistence, "
         "Cypher analysis, and requirements validation have not been performed."
     )
+
+
+def main() -> None:
+    """Build the sample request and print the shared in-memory construction result."""
+    request = _build_sample_request()
+
+    application = create_in_memory_application(
+        fixture_mappings=LOAN_APPROVAL_FIXTURE_MAPPINGS,
+    )
+
+    result = application.construct_ukg(request)
+
+    _print_result(result)
 
 
 if __name__ == "__main__":

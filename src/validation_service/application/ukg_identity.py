@@ -85,7 +85,8 @@ def build_ukg_version(
 
     The effective construction version canonically binds the base construction
     version, temporary schema version, and fixture fingerprint. Request-to-source
-    consistency remains a caller responsibility in Step 3A.
+    consistency is a caller responsibility; shared application orchestration
+    uses the same verified request for source construction and version building.
     """
     effective_construction_version = format_ukg_construction_version(
         base_construction_version=construction_version,

@@ -26,6 +26,7 @@ APPLICATION_FORBIDDEN = (
     "validation_service.bootstrap",
     "validation_service.cli",
     "validation_service.infrastructure",
+    "validation_service.ingestion",
 )
 INGESTION_FORBIDDEN = (
     "neo4j",
@@ -37,6 +38,16 @@ INGESTION_FORBIDDEN = (
     "validation_service.bootstrap",
     "validation_service.cli",
     "validation_service.infrastructure",
+)
+ANALYSIS_FORBIDDEN = (
+    "neo4j",
+    "fastapi",
+    "pydantic",
+    "validation_service.api",
+    "validation_service.bootstrap",
+    "validation_service.cli",
+    "validation_service.infrastructure",
+    "validation_service.ingestion",
 )
 
 
@@ -74,3 +85,7 @@ def test_application_does_not_import_infrastructure_or_web_frameworks() -> None:
 
 def test_ingestion_does_not_import_outer_layers_or_frameworks() -> None:
     _assert_no_forbidden_imports("ingestion", INGESTION_FORBIDDEN)
+
+
+def test_analysis_does_not_import_outer_layers_or_ingestion() -> None:
+    _assert_no_forbidden_imports("analysis", ANALYSIS_FORBIDDEN)

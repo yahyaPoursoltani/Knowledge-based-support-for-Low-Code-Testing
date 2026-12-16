@@ -48,3 +48,40 @@ def test_extended_demo_executes_without_neo4j() -> None:
         "Cypher analysis, and requirements validation have not been performed."
     ) in output
     assert "Neo4j connectivity:" not in output
+
+
+def test_extended_demo_delegates_to_shared_application_workflow() -> None:
+    source = DEMO_SCRIPT.read_text(encoding="utf-8")
+    assert "create_in_memory_application" in source
+    assert "application.construct_ukg(request)" in source
+    for forbidden in (
+        "SourceKnowledgeGraphBuilder",
+        "KnowledgeGraphIntegrator",
+        "ElementTreeBpmnParser",
+        "LineGherkinParser",
+        "JsonTestCaseParser",
+        "build_ukg_version",
+        "verify_analysis_request",
+    ):
+        assert forbidden not in source
+
+
+def test_in_memory_demo_path_does_not_load_neo4j_driver() -> None:
+    environment = os.environ.copy()
+    environment["PYTHONDONTWRITEBYTECODE"] = "1"
+    code = (
+        "import runpy, sys; "
+        "runpy.run_path(sys.argv[1], run_name='__main__'); "
+        "assert 'neo4j' not in sys.modules"
+    )
+    completed = subprocess.run(
+        [sys.executable, "-c", code, str(DEMO_SCRIPT)],
+        cwd=REPO_ROOT,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    assert "=== UKG summary ===" in completed.stdout

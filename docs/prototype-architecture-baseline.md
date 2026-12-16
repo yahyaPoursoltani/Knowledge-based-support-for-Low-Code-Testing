@@ -1,6 +1,6 @@
 # Prototype Architectural Baseline
 
-- **Status:** Accepted — Step 0 documentation updated for the approved graph-oriented vertical slice; Steps 1–2 and Step 3A (in-memory integration/UKG construction) are implemented; Steps 3B, 3C, and 4–7 remain pending
+- **Status:** Accepted — Step 0 documentation updated for the approved graph-oriented vertical slice; Steps 1–2 and Step 3A/3B (in-memory integration/UKG construction and shared application orchestration/ports) are implemented; Step 3C and Steps 4–7 remain pending
 - **Date:** 2026-12-01
 - **Scope:** Minimum architecture for the repository skeleton and first runnable vertical slice. Detailed graph schemas, algorithms, API contracts, and evaluation design remain deferred.
 - **Related:** ADR-0021 (integrated source KGs / UKG-centric evidence), ADR-0022 (content integrity and construction identity), ADR-0023 (external runtime observations excluded), `docs/vertical-slice-v0.md`
@@ -107,20 +107,20 @@ Distribution name `knowledge-validation-service`; import package `validation_ser
 
 **Note:** the earlier draft included a top-level `persistence/` directory. Q7 supersedes it: outbound persistence ports live in `application/ports/`, and Neo4j adapters live in `infrastructure/neo4j/`.
 
-The approved graph-oriented slice adds graph construction/integration/query capabilities. Steps 1–2 implement the domain artifact/graph/analysis records, application input-verification/state-key layer, and deterministic extraction into Model/Scenario/Test source graphs. Step 3A adds explicit fixture integration and in-memory `UkgGraph` construction in `analysis/knowledge_graph_integration.py` with service-side fixture declarations in `analysis/fixtures/`. Shared orchestration/ports (Step 3B), analysis stages (Step 3C), Neo4j graph/query adapters (Step 4), CLI/bootstrap (Step 5), REST (Step 6), and end-to-end verification (Step 7) remain unimplemented. See `docs/vertical-slice-v0.md` and `docs/source-kg-extraction-v0.md`.
+The approved graph-oriented slice adds graph construction/integration/query capabilities. Steps 1–2 implement the domain artifact/graph/analysis records, application input-verification/state-key layer, and deterministic extraction into Model/Scenario/Test source graphs. Step 3A adds explicit fixture integration and in-memory `UkgGraph` construction in `analysis/knowledge_graph_integration.py` with service-side fixture declarations in `analysis/fixtures/`. Step 3B adds `AnalysisOrchestrator` (`application/analysis_orchestrator.py`), application-owned construction ports (`application/ports/construction.py`), shared construction result records (`domain/construction.py`), and a generic in-memory application factory in `bootstrap.py` with lazy Neo4j imports. Analysis stages (Step 3C), Neo4j graph/query adapters (Step 4), CLI/bootstrap production wiring (Step 5), REST (Step 6), and end-to-end verification (Step 7) remain unimplemented. See `docs/vertical-slice-v0.md` and `docs/source-kg-extraction-v0.md`.
 
-The tree above is indicative of the original skeleton. Steps 1–2 now implement the domain/application records and infrastructure parsers, and Step 3A implements in-memory integration; most other packages still contain placeholders. `docs/vertical-slice-v0.md` and `docs/source-kg-extraction-v0.md` are authoritative for the implemented inventory.
+The tree above is indicative of the original skeleton. Steps 1–2 now implement the domain/application records and infrastructure parsers, Step 3A implements in-memory integration, and Step 3B routes the verified request through shared application orchestration; most other packages still contain placeholders. `docs/vertical-slice-v0.md` and `docs/source-kg-extraction-v0.md` are authoritative for the implemented inventory.
 
 ## Module responsibilities and dependency rules
 
 | Module | Responsibility | May depend on |
 | --- | --- | --- |
-| `domain/` | Pure domain models/concepts, including artifact provenance, source graph/UKG records, query findings, and analysis records; no FastAPI, Neo4j, parsing libraries, filesystem, SDKs, or transport concerns. | standard library only |
-| `application/` | Orchestrator, Analysis Request/Result, outbound ports (UKG, run/result, integration, graph query, stages, AI); input verification, identity/state keys. | `domain` |
-| `ingestion/` | Source-independent source knowledge graph construction and parser contracts (Protocols) for BPMN/Gherkin/Test; produces source graph fragments. No source-specific logic (no Camunda, no dataset). | `domain` |
-| `analysis/` | Explicit fixture integration (Step 3A implemented in memory), fixture declarations, stage implementations, query-driven structural findings and evidence derivation. | `domain`, `application` ports |
+| `domain/` | Pure domain models/concepts, including artifact provenance, source graph/UKG records, shared construction-result records (`construction.py`), query findings, and analysis records; no FastAPI, Neo4j, parsing libraries, filesystem, SDKs, or transport concerns. | standard library only |
+| `application/` | `AnalysisOrchestrator`/`UkgConstructionResult`, Analysis Request/Verification, outbound construction ports (`ports/construction.py`; future UKG/run/result/query/stage ports), input verification, identity/state keys. | `domain` |
+| `ingestion/` | Source-independent source knowledge graph construction and parser contracts (Protocols) for BPMN/Gherkin/Test; produces source graph fragments and re-exports `SourceKnowledgeGraphBuildResult` from `domain/construction.py`. No source-specific logic (no Camunda, no dataset). | `domain` |
+| `analysis/` | Explicit fixture integration (Step 3A implemented in memory; re-exports `KnowledgeGraphIntegrationResult` from `domain/construction.py`), fixture declarations, stage implementations, query-driven structural findings and evidence derivation. | `domain`, `application` ports |
 | `infrastructure/` | Neo4j UKG graph/run/result/query adapters, concrete parsers, filesystem/dataset adapter, config, future LLM/embedding/REST adapters. | `application`, `ingestion`, third-party SDKs |
-| `bootstrap.py` | **Outermost composition root.** Constructs and wires the orchestrator, Neo4j repositories, parsers, stages, and future adapters. Wiring only: no business logic. | `application`, `ingestion`, `analysis`, `infrastructure` |
+| `bootstrap.py` | **Outermost composition root.** Constructs and wires the orchestrator, Neo4j repositories, parsers, stages, and future adapters, including a generic `create_in_memory_application()` factory with lazy Neo4j helper imports. Wiring only: no business logic. | `application`, `ingestion`, `analysis`, `infrastructure` |
 | `api/` | REST inbound adapter: HTTP, request/response models, error mapping. Wired by bootstrap, not constructing infrastructure itself. | `application`, `bootstrap` (wiring only) |
 | `cli/` | CLI/file inbound adapter: read samples, translate to the same command, invoke, print. Wired by bootstrap. | `application`, `bootstrap` (wiring only) |
 

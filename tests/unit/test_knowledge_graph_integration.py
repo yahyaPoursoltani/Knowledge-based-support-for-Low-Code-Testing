@@ -566,3 +566,55 @@ def test_integration_produces_no_validation_relationships() -> None:
     assert "validates" not in relations
     assert not hasattr(result.ukg, "validation_relationships")
     assert not hasattr(result.ukg, "mbtt")
+
+
+@pytest.mark.parametrize(
+    ("fixture_mappings", "message"),
+    [
+        ((object(),), "FixtureMappingSpec"),
+        (
+            (
+                replace(
+                    LOAN_APPROVAL_FIXTURE_MAPPINGS[0],
+                    relation="not-a-relation",
+                ),
+            ),
+            "relation must be a MappingRelation",
+        ),
+        (
+            (
+                replace(
+                    LOAN_APPROVAL_FIXTURE_MAPPINGS[0],
+                    source_artifact=object(),
+                ),
+            ),
+            "FixtureArtifactBinding",
+        ),
+    ],
+)
+def test_malformed_fixture_declarations_raise_integration_error(
+    fixture_mappings,
+    message: str,
+) -> None:
+    integrator = KnowledgeGraphIntegrator(fixture_mappings=fixture_mappings)
+
+    with pytest.raises(KnowledgeGraphIntegrationError, match=message):
+        _ = integrator.fixture_fingerprint
+    with pytest.raises(KnowledgeGraphIntegrationError, match=message):
+        compute_fixture_fingerprint(fixture_mappings)
+
+
+def test_integrate_checks_malformed_declarations_before_fingerprint() -> None:
+    request = _request()
+    source_result = _source_result(request)
+    integrator = KnowledgeGraphIntegrator(fixture_mappings=(object(),))
+    version = build_ukg_version(request, fixture_fingerprint="a" * 64)
+
+    with pytest.raises(KnowledgeGraphIntegrationError, match="FixtureMappingSpec"):
+        integrator.integrate(
+            model_graph=source_result.model_graph,
+            scenario_graph=source_result.scenario_graph,
+            test_graph=source_result.test_graph,
+            artifact_states=source_result.artifact_states,
+            ukg_version=version,
+        )
