@@ -20,9 +20,13 @@ import json
 
 from validation_service.application.request import AnalysisRequest
 from validation_service.domain.artifacts import ArtifactKind, RawArtifact
+from validation_service.domain.graph import UkgVersion
 from validation_service.domain.hashing import sha256_content_hash
+from validation_service.domain.ukg_version import format_ukg_construction_version
 
 UKG_STATE_KEY_SCHEMA = "ukg-state-key-v2"
+UKG_CONSTRUCTION_VERSION = "ukg-construction-v1"
+UKG_SCHEMA_VERSION = "ukg-schema-v0"
 
 
 def _artifact_entry(artifact: RawArtifact) -> dict[str, str]:
@@ -70,4 +74,38 @@ def compute_ukg_state_key(request: AnalysisRequest, construction_version: str) -
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-__all__ = ["UKG_STATE_KEY_SCHEMA", "compute_ukg_state_key", "sha256_content_hash"]
+def build_ukg_version(
+    request: AnalysisRequest,
+    *,
+    fixture_fingerprint: str,
+    construction_version: str = UKG_CONSTRUCTION_VERSION,
+    schema_version: str = UKG_SCHEMA_VERSION,
+) -> UkgVersion:
+    """Build a deterministic UKG version using the existing state-key schema.
+
+    The effective construction version canonically binds the base construction
+    version, temporary schema version, and fixture fingerprint. Request-to-source
+    consistency remains a caller responsibility in Step 3A.
+    """
+    effective_construction_version = format_ukg_construction_version(
+        base_construction_version=construction_version,
+        schema_version=schema_version,
+        fixture_fingerprint=fixture_fingerprint,
+    )
+    state_key = compute_ukg_state_key(request, effective_construction_version)
+    return UkgVersion(
+        version_id=f"ukg-{state_key}",
+        state_key=state_key,
+        construction_version=effective_construction_version,
+        schema_version=schema_version,
+    )
+
+
+__all__ = [
+    "UKG_CONSTRUCTION_VERSION",
+    "UKG_SCHEMA_VERSION",
+    "UKG_STATE_KEY_SCHEMA",
+    "build_ukg_version",
+    "compute_ukg_state_key",
+    "sha256_content_hash",
+]

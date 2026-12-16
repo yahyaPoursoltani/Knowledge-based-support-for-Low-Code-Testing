@@ -1,7 +1,7 @@
 # Grill Checkpoint — Scope & System Boundary
 
-- **Updated:** 2026-12-01
-- **Status:** concluded — Scope & System Boundary (Q1–Q11 answered); Steps 0–2 (graph documentation, domain/request/state contracts, deterministic source-graph extraction) are complete. Fixture integration, UKG construction/querying, orchestration, CLI, and REST remain unimplemented.
+- **Updated:** 2026-12-16
+- **Status:** concluded — Scope & System Boundary (Q1–Q11 answered); Steps 0–2 and Step 3A (in-memory fixture integration/UKG construction) are complete in the working tree. Shared orchestration (Step 3B), analysis stages (Step 3C), Neo4j persistence/querying, CLI, and REST remain unimplemented.
 - **Purpose:** durable state so a later session can resume without rereading the conversation. Sources of truth remain `README.md`, `CONTEXT.md`, `docs/vertical-slice-v0.md`, `docs/project-state-handoff.md`, and `docs/adr/`.
 
 ## Confirmed decisions
@@ -50,11 +50,12 @@ Analysis Scope, Owning Process, Analysis Request, Analysis Result, Artifact Iden
 
 ## Working notes
 
-- Baseline commit `7ab4096` contains Steps 1–2, the `SourceKnowledgeGraphBuilder` rename, and the ADR-0023 runtime-observation removal. Inspect actual git HEAD/status; a terminology refactor may be uncommitted.
+- Historical starting baseline `8f1171c` contains the terminology refactor and builds on Steps 1–2, the `SourceKnowledgeGraphBuilder` rename, and the ADR-0023 runtime-observation removal (`7ab4096`). Inspect actual git HEAD/status; Step 3A changes may be uncommitted.
 - Domain Concepts & Ubiquitous Language Grill is closed; see `docs/domain-concepts-summary.md` and ADR-0012–0015.
 - Prototype Architectural Baseline Grill is closed; see `docs/prototype-architecture-baseline.md` and ADR-0016–0020.
 - Graph-oriented vertical-slice Step 0 is complete; see `docs/vertical-slice-v0.md` and ADR-0021–0023.
 - Step 1 is complete: domain artifact/graph/analysis records; parse-free input verification of the Analysis Request; deterministic content hashing and UKG state identity.
-- Step 2 is complete: deterministic BPMN/Gherkin/Test extraction into three source graphs, artifact processing records/diagnostics; see `docs/source-kg-extraction-v0.md`. External runtime observations are out of current scope (ADR-0023). Fixture integration, Neo4j graph/query persistence, orchestration, CLI, and REST remain unimplemented.
+- Step 2 is complete: deterministic BPMN/Gherkin/Test extraction into three source graphs, artifact processing records/diagnostics; see `docs/source-kg-extraction-v0.md`. External runtime observations are out of current scope (ADR-0023).
+- Step 3A is complete in memory: explicit fixture integration constructs a versioned `UkgGraph` with fixed artifact content-state bindings, deterministic fixture fingerprints, diagnostics, and unmapped-artifact reporting; see `KnowledgeGraphIntegrator` and `docs/vertical-slice-v0.md`. Step 3B (shared orchestration/ports), Step 3C (analysis stages/fake query), Neo4j persistence/query, CLI, and REST remain unimplemented.
 - Durable handoff for a context reset: `docs/project-state-handoff.md`.
 - `Dataset/` and research-library binaries are git-ignored; `resource-structure.txt` is now tracked (stale UTF-16 inventory).

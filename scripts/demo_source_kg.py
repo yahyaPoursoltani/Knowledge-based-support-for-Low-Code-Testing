@@ -1,4 +1,4 @@
-﻿r"""Step 2 demo: deterministic extraction of three source knowledge graphs.
+﻿r"""Step 2/3A demo: source graphs and in-memory integrated UKG construction.
 
 Run from the repository root with the project virtual environment:
 
@@ -11,17 +11,25 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from validation_service.analysis.fixtures.loan_approval import (
+    LOAN_APPROVAL_FIXTURE_MAPPINGS,
+)
+from validation_service.analysis.knowledge_graph_integration import (
+    KnowledgeGraphIntegrator,
+)
 from validation_service.application.request import (
     AnalysisRequest,
     RawArtifact,
     verify_analysis_request,
 )
+from validation_service.application.ukg_identity import build_ukg_version
 from validation_service.domain.artifacts import (
     AnalysisScope,
     ArtifactKind,
     Provenance,
     TargetProcessRef,
 )
+from validation_service.domain.graph import MappingRelation
 from validation_service.infrastructure.parsers.bpmn_xml import ElementTreeBpmnParser
 from validation_service.infrastructure.parsers.gherkin import LineGherkinParser
 from validation_service.infrastructure.parsers.test_json import JsonTestCaseParser
@@ -90,6 +98,25 @@ def main() -> None:
         test_cases=request.test_cases,
         prior_diagnostics=input_verification.diagnostics,
     )
+
+    kg_integrator = KnowledgeGraphIntegrator(
+        fixture_mappings=LOAN_APPROVAL_FIXTURE_MAPPINGS,
+    )
+
+    ukg_version = build_ukg_version(
+        request,
+        fixture_fingerprint=kg_integrator.fixture_fingerprint,
+    )
+
+    integration_result = kg_integrator.integrate(
+        model_graph=source_kg_result.model_graph,
+        scenario_graph=source_kg_result.scenario_graph,
+        test_graph=source_kg_result.test_graph,
+        artifact_states=source_kg_result.artifact_states,
+        ukg_version=ukg_version,
+    )
+
+    ukg = integration_result.ukg
 
     print("=== Input verification ===")
     print(f"errors={input_verification.errors}")
@@ -179,7 +206,70 @@ def main() -> None:
 
     print("\n=== Source KG construction diagnostics (new only) ===")
     print(source_kg_result.diagnostics)
-    print("\nThis demo constructs source graphs only: no UKG, Cypher, or validation.")
+
+    print("\n=== UKG version ===")
+    version = ukg.version
+    print(
+        "UkgVersion: "
+        f"version_id={version.version_id} "
+        f"state_key={version.state_key} "
+        f"construction_version={version.construction_version} "
+        f"schema_version={version.schema_version}"
+    )
+
+    print("\n=== Integration mappings ===")
+    for mapping in ukg.integration_mappings:
+        print(
+            "IntegrationMapping: "
+            f"id={mapping.mapping_id} "
+            f"relation={mapping.relation.value} "
+            f"source={mapping.source_element_id} "
+            f"target={mapping.target_model_element_id} "
+            f"basis={mapping.basis} "
+            f"inferred={mapping.inferred}"
+        )
+        for provenance in mapping.provenance:
+            print(f"  provenance: {_provenance_text(provenance)}")
+
+    print("\n=== Unmapped artifacts ===")
+    print(
+        tuple(
+            f"{identity.kind.value}:{identity.artifact_id}@{identity.revision}"
+            for identity in integration_result.unmapped_artifacts
+        )
+    )
+
+    print("\n=== Integration diagnostics ===")
+    print(integration_result.diagnostics)
+
+    print("\n=== UKG summary ===")
+    ukg_model = ukg.model_graph.process_model
+    ukg_scenarios = ukg.scenario_graph.scenarios
+    ukg_tests = ukg.test_graph.test_cases
+    print(f"ukg_version_id={version.version_id}")
+    print(f"state_key={version.state_key}")
+    print(f"construction_version={version.construction_version}")
+    print(f"schema_version={version.schema_version}")
+    print(f"model_elements={len(ukg_model.elements)}")
+    print(f"model_flows={len(ukg_model.flows)}")
+    print(f"scenarios={len(ukg_scenarios)}")
+    print(f"scenario_steps={sum(len(scenario.steps) for scenario in ukg_scenarios)}")
+    print(f"test_cases={len(ukg_tests)}")
+    print(f"test_steps={sum(len(test_case.steps) for test_case in ukg_tests)}")
+    print(
+        f"assertions={sum(len(test_case.assertions) for test_case in ukg_tests)}"
+    )
+    for relation in MappingRelation:
+        count = sum(
+            1 for mapping in ukg.integration_mappings if mapping.relation is relation
+        )
+        print(f"mappings_{relation.value}={count}")
+    print(f"mappings_total={len(ukg.integration_mappings)}")
+
+    print(
+        "\nUKG construction completed in memory; Neo4j persistence, "
+        "Cypher analysis, and requirements validation have not been performed."
+    )
 
 
 if __name__ == "__main__":

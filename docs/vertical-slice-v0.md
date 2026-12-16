@@ -1,6 +1,6 @@
 # Vertical Slice V0 — Graph-Oriented Plan
 
-- **Status:** Approved implementation plan. Steps 1–2 are implemented (domain/request/UKG state identity; deterministic source-graph extraction). Steps 3–7 are not implemented.
+- **Status:** Approved implementation plan. Steps 1–2 and Step 3A (in-memory fixture integration/UKG construction) are implemented. Steps 3B, 3C, and 4–7 are not implemented.
 - **Date:** 2026-12-01
 - **Authority:** ADR-0021, ADR-0022, ADR-0023, ADR-0005, ADR-0009, ADR-0017, ADR-0019, ADR-0012, ADR-0014
 - **Scope:** First executable graph-oriented vertical slice only. No final ontology, validation algorithm, or established validation relationship.
@@ -23,11 +23,11 @@ The UKG is constructed by integration and persisted; Cypher queries consume the 
 
 ## Planned implementation scope
 
-Steps 1–2 implement domain records, the Analysis Request contract, parse-free input verification, UKG content/state identity, and deterministic extraction into three source graph representations. They do **not** implement fixture integration, UKG construction, Cypher execution, Neo4j graph persistence, orchestration, CLI, or REST. The items below describe the complete planned slice; Steps 3–7 remain unimplemented.
+Steps 1–2 implement domain records, the Analysis Request contract, parse-free input verification, UKG content/state identity, and deterministic extraction into three source graph representations. Step 3A adds explicit service-side fixture integration and in-memory UKG construction. Steps 3B, 3C, and 4–7 do **not** yet implement shared orchestration/ports, analysis stages/fake querying, Cypher execution, Neo4j graph persistence, CLI, or REST. The items below describe the complete planned slice; Steps 3B, 3C, and 4–7 remain unimplemented.
 
 1. One self-contained Analysis Request: BPMN XML, per-scenario Gherkin snippets, Test JSON, external identities/revisions, content hashes. **Implemented (Step 1).**
 2. Minimal deterministic extraction into three source graph representations with provenance. **Implemented (Step 2; see `docs/source-kg-extraction-v0.md`).**
-3. Explicit service-side fixture integration into a UKG version with `basis = explicit_fixture`.
+3. Explicit service-side fixture integration into a UKG version with `basis = explicit_fixture`. **Step 3A implemented in memory:** `analysis/knowledge_graph_integration.py` constructs `UkgGraph` from explicit fixture declarations and preserves source graphs/states; integration diagnostics and unmapped-artifact reporting are in place. Shared orchestration/ports and analysis stages remain Step 3B/3C.
 4. Atomic persistence/retrieval of the UKG graph in the existing Neo4j.
 5. One predefined, parameterized, read-only Cypher query across Scenario → Model → Test/Assertion.
 6. Query findings with source provenance; provisional evidence candidates.
@@ -43,7 +43,7 @@ Final ontology/schema; complete semantic extraction; automatic alignment/inferen
 
 ```text
 REST/CLI -> AnalysisRequest
-  -> validate envelope, identities, content hashes
+  -> verify envelope, identities, content hashes
   -> parse BPMN (fatal if unusable) and create Analysis Run
   -> construct Model KG + Scenario KG + Test KG + diagnostics
   -> fixture integration -> UKG graph (source KGs + integration edges)
@@ -189,7 +189,7 @@ external artifact identity/revision
 - UKG state key includes scope identity, target external process identity **and revision**, sorted artifact `{kind, id, revision, content_hash}`, and `ukg_construction_version` (extraction, graph schema placement, integration mappings). External runtime observations are not part of the current key (ADR-0023); the scope revision requires a new construction version and uses `ukg-state-key-v2`.
 - Same content + construction version may reuse a UKG; content or construction changes create a new UKG.
 - Query/analysis-method changes do not rebuild the UKG; results record `analysis_method_version` / query provenance.
-- Same external ID + revision with different content creates a distinct UKG state and a revision/content integrity diagnostic (ADR-0022).
+- Same external ID + revision with different content creates a distinct UKG state and a revision/content integrity diagnostic (ADR-0022). Step 3A preserves current content hashes and distinguishes states by key; the historical revision/content integrity diagnostic remains a future obligation when artifact-state history lookup exists.
 
 ## Integration fixture rules
 
@@ -197,13 +197,22 @@ external artifact identity/revision
 - Every integration edge records `basis = explicit_fixture`, `inferred = false`, `mapping_id`.
 - Fixture data is replaceable; it is not a discovered scientific relationship.
 - Unmapped artifacts remain graph-represented without integration edges and are reported as such.
+- **Step 3A implementation (approved refinements):**
+  - `KnowledgeGraphIntegrator` receives the three source graphs and artifact states separately, plus a validated `UkgVersion`; it does not import `SourceKnowledgeGraphBuildResult` or application request types.
+  - Fixture declarations include fixed expected artifact identities, revisions, and content hashes (`FixtureArtifactBinding`), so stale mappings are detected even when element IDs remain unchanged.
+  - Structurally invalid fixture declarations/mappings raise `KnowledgeGraphIntegrationError`; mappings not applicable to current content states and mappings targeting non-graph-represented artifacts are skipped with explicit diagnostics; represented artifacts without mappings are reported as unmapped.
+  - Fixture declaration order does not affect the deterministic fixture fingerprint or constructed UKG mapping order.
+  - Effective construction identity canonically binds base construction version (`ukg-construction-v1`), temporary schema version (`ukg-schema-v0`), and the deterministic fixture fingerprint. The integrator checks the supplied `UkgVersion` against configured fixture declarations and schema metadata; request-to-source-graph consistency remains a caller responsibility until shared orchestration is implemented.
+  - The existing `UKG_STATE_KEY_SCHEMA = "ukg-state-key-v2"` and `compute_ukg_state_key()` semantics are unchanged; analysis-method version and Analysis Run ID are not part of UKG construction identity.
+  - The loan-approval sample uses four explicit mappings only; Scenario and Test step ordering remains intentionally different, and no `VALIDATES` relationship or scientific claim is produced.
+  - `scripts/demo_source_kg.py` remains the temporary executable composition path and prints the in-memory UKG, mappings, unmapped artifacts, diagnostics, and summary; it requires no Neo4j, Docker, or external services.
 
 ## Module responsibilities
 
 - `domain/`: artifact/provenance records; source graph and UKG records; query findings; analysis records.
 - `application/`: input verification, state key/IDs, orchestration, ports (UKG, run/result, integration, query, stages), serialization.
 - `ingestion/`: parser contracts and source knowledge graph construction.
-- `analysis/`: fixture integration, query-driven structural traceability, empty candidate discovery, not-assessed validation.
+- `analysis/`: explicit fixture integration (`knowledge_graph_integration.py`, `fixtures/loan_approval.py`), query-driven structural traceability, empty candidate discovery, not-assessed validation.
 - `infrastructure/`: BPMN/Gherkin/Test parsers; atomic Neo4j graph/run/result adapters; Cypher adapter; constraints.
 - `api/`, `cli/`: thin inbound adapters; `bootstrap.py`: composition/lifecycle.
 
@@ -213,7 +222,7 @@ Dependency direction remains `domain <- application/ingestion <- analysis/infras
 
 1. Domain graph/artifact/analysis records; input verification; state key including content hash + construction version. Unit tests only. **Step 1: implemented.**
 2. Deterministic parsers → three source graphs + artifact processing records/diagnostics. Unit tests. **Step 2: implemented; no integration/UKG/query.**
-3. Fixture integration → UKG graph; fake query/stages; orchestrator, evidence candidates, stage order, no scientific claims. Unit tests.
+3. Fixture integration → UKG graph; fake query/stages; orchestrator, evidence candidates, stage order, no scientific claims. Unit tests. **Step 3A: implemented (in-memory fixture integration/UKG construction; no orchestration, query, or analysis stages). Step 3B/3C pending.**
 4. Neo4j graph/query/run-result adapters with transactions/constraints/version isolation. Integration tests.
 5. Bootstrap, CLI, sample positive/negative requests.
 6. REST API, `__main__` entrypoint, PyCharm/run.bat conflict guard.

@@ -8,12 +8,19 @@ import pytest
 
 from validation_service.application.request import AnalysisRequest, RawArtifact
 from validation_service.application.ukg_identity import (
+    UKG_CONSTRUCTION_VERSION,
+    UKG_SCHEMA_VERSION,
     UKG_STATE_KEY_SCHEMA,
+    build_ukg_version,
     compute_ukg_state_key,
     sha256_content_hash,
 )
 from validation_service.domain.analysis import AnalysisOutcome, AnalysisResult
 from validation_service.domain.artifacts import AnalysisScope, ArtifactKind, TargetProcessRef
+from validation_service.domain.ukg_version import (
+    format_ukg_construction_version,
+    parse_ukg_construction_version,
+)
 
 
 def _artifact(
@@ -173,3 +180,85 @@ def test_state_key_is_a_sha256_hex_digest() -> None:
 def test_empty_construction_version_is_rejected() -> None:
     with pytest.raises(ValueError):
         compute_ukg_state_key(_request(), "")
+
+
+def test_ukg_construction_version_constants() -> None:
+    assert UKG_CONSTRUCTION_VERSION == "ukg-construction-v1"
+    assert UKG_SCHEMA_VERSION == "ukg-schema-v0"
+    assert UKG_STATE_KEY_SCHEMA == "ukg-state-key-v2"
+
+
+def test_build_ukg_version_is_deterministic_and_uses_state_key_convention() -> None:
+    request = _request()
+    fingerprint = "a" * 64
+
+    first = build_ukg_version(request, fixture_fingerprint=fingerprint)
+    second = build_ukg_version(request, fixture_fingerprint=fingerprint)
+
+    assert first == second
+    assert first.version_id == f"ukg-{first.state_key}"
+    assert len(first.state_key) == 64
+    assert first.schema_version == UKG_SCHEMA_VERSION
+    assert compute_ukg_state_key(request, first.construction_version) == (
+        first.state_key
+    )
+    parts = parse_ukg_construction_version(first.construction_version)
+    assert parts.base_construction_version == UKG_CONSTRUCTION_VERSION
+    assert parts.schema_version == UKG_SCHEMA_VERSION
+    assert parts.fixture_fingerprint == fingerprint
+    assert format_ukg_construction_version(
+        base_construction_version=parts.base_construction_version,
+        schema_version=parts.schema_version,
+        fixture_fingerprint=parts.fixture_fingerprint,
+    ) == first.construction_version
+
+
+def test_changed_fixture_fingerprint_changes_version_identity() -> None:
+    request = _request()
+    first = build_ukg_version(request, fixture_fingerprint="a" * 64)
+    second = build_ukg_version(request, fixture_fingerprint="b" * 64)
+
+    assert first.construction_version != second.construction_version
+    assert first.state_key != second.state_key
+    assert first.version_id != second.version_id
+
+
+def test_changed_schema_version_changes_version_identity() -> None:
+    request = _request()
+    first = build_ukg_version(request, fixture_fingerprint="a" * 64)
+    second = build_ukg_version(
+        request,
+        fixture_fingerprint="a" * 64,
+        schema_version="ukg-schema-v1",
+    )
+
+    assert first.construction_version != second.construction_version
+    assert first.state_key != second.state_key
+    assert second.schema_version == "ukg-schema-v1"
+
+
+@pytest.mark.parametrize(
+    "fingerprint",
+    ["", "a" * 63, "a" * 65, "A" * 64, "g" * 64, "not-a-fingerprint"],
+)
+def test_invalid_fixture_fingerprint_is_rejected(fingerprint: str) -> None:
+    with pytest.raises(ValueError):
+        build_ukg_version(_request(), fixture_fingerprint=fingerprint)
+
+
+def test_malformed_or_noncanonical_construction_version_is_rejected() -> None:
+    canonical = format_ukg_construction_version(
+        base_construction_version=UKG_CONSTRUCTION_VERSION,
+        schema_version=UKG_SCHEMA_VERSION,
+        fixture_fingerprint="a" * 64,
+    )
+    noncanonical = canonical.replace('"fixture_fingerprint":"', '"fixture_fingerprint": "')
+
+    with pytest.raises(ValueError):
+        parse_ukg_construction_version("not-a-construction-version")
+    with pytest.raises(ValueError):
+        parse_ukg_construction_version(noncanonical)
+    with pytest.raises(ValueError):
+        parse_ukg_construction_version(
+            canonical.replace('"fixture_fingerprint"', '"extra":"x","fixture_fingerprint"')
+        )

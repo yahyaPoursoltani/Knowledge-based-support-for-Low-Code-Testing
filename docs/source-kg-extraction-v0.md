@@ -1,6 +1,6 @@
 # Source Knowledge Graph Extraction — V0
 
-- **Status:** Step 2 implemented. Steps 3–7 are not implemented.
+- **Status:** Step 2 implemented. Step 3A extends the demo with in-memory fixture integration/UKG construction; Steps 3B, 3C, and 4–7 are not implemented.
 - **Date:** 2026-12-01
 - **Scope:** Deterministic structural extraction from BPMN XML, per-scenario Gherkin snippets, and Test JSON.
 - **Authority:** ADR-0006, ADR-0009, ADR-0013, ADR-0016, ADR-0018, ADR-0021, ADR-0022, ADR-0023; `docs/vertical-slice-v0.md`.
@@ -161,9 +161,17 @@ Original BPMN element/flow IDs and Test local step/assertion IDs are retained in
 The BPMN DI is presentation metadata only; the parser extracts direct process
 flow elements and sequence flows, not diagram shapes/edges.
 
+After source-graph construction the demo now runs Step 3A in-memory integration
+using `KnowledgeGraphIntegrator` and the explicit declarations in
+`analysis/fixtures/loan_approval.py`. It prints the UKG version, integration
+mappings, unmapped artifacts, integration diagnostics, and UKG summary. It does
+not require Neo4j, Docker, or external services and does not implement
+persistence, Cypher analysis, shared orchestration, or requirements validation.
+
 ## Known limitations
 
-- No UKG, integration mappings, Cypher, persistence, orchestration, CLI, or REST.
+- Step 2 does not construct a UKG; Step 3A constructs an in-memory UKG from explicit fixtures only.
+- No Neo4j persistence, Cypher, shared application orchestration, CLI, or REST.
 - Scenario Outline, Background, and nested BPMN subprocess extraction are deferred.
 - Test JSON format is temporary.
 - External test execution/runtime observations are deferred (ADR-0023).

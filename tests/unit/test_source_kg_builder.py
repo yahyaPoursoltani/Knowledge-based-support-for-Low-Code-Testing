@@ -140,7 +140,7 @@ def test_malformed_scenario_is_diagnostic_only_while_valid_scenario_survives() -
     ]
 
 
-def test_empty_scenario_content_uses_existing_validation_diagnostic() -> None:
+def test_empty_scenario_content_uses_existing_input_verification_diagnostic() -> None:
     request = _request(
         scenarios=(RawArtifact(ArtifactKind.SCENARIO, "S1", "r1", ""),)
     )

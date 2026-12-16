@@ -2,14 +2,16 @@
 
 ## Current state
 - Steps 1–2 are complete: domain artifact/graph/analysis records; request contract + parse-free input verification; deterministic content hashing/UKG state key; deterministic BPMN/Gherkin/Test extraction into three source graphs; artifact processing records/diagnostics. External runtime observations are out of scope (ADR-0023). Unit tests cover these, including the applicable Step 1 corrections.
+- **Step 3A is implemented (in-memory UKG construction):** `KnowledgeGraphIntegrator`, explicit service-side fixture data for the loan-approval sample, determinism/canonical UKG construction-version identity helpers, integration diagnostics, and the extended source-KG demo. No Neo4j persistence, Cypher, shared application orchestration, or analysis stages exist yet.
 - Inspect the actual Git HEAD and working-tree status at the start of each development session; do not rely on this file for whether changes are currently committed.
-- Steps 3–7 remain unimplemented: fixture integration, UKG construction, Neo4j graph/query code, orchestration, CLI, REST, evidence discovery, and validation logic.
+- **Step 3B, Step 3C, and Steps 4–7 remain unimplemented:** shared application orchestration/ports, analysis pipeline/fake query adapters/findings/results, Neo4j graph/query persistence, bootstrap/CLI, REST, and end-to-end verification. Do not begin them without explicit instruction.
 - Follow `docs/vertical-slice-v0.md`, `docs/source-kg-extraction-v0.md`, `docs/prototype-architecture-baseline.md`, and ADR-0021/0022/0023 (with ADR-0001–0020). Do not add a final ontology, automatic alignment/Cypher generation, LLM code, or validation conclusions before the relevant implementation/design step.
 - Commands below are verified; use `.venv` and never invent alternatives.
 
 ## Architectural constraints
 - The current thesis prototype must remain independent of actual test execution and external runtime observations. Do not introduce execution-observation artifacts, runtime trace ingestion, test execution engines, or pass/fail execution dependencies unless a subsequent explicit architectural decision authorizes them. Graph-derived behavioral evidence remains within scope and must not be confused with external runtime observations.
 - UKG construction and UKG analysis are distinct. Integration constructs an explicit, versioned UKG from Model/Scenario/Test KGs; analytical Cypher queries are read-only consumers of that existing UKG. Do not pre-populate the UKG with validation conclusions, treat integration mappings as established validation relationships, or require queries to mutate the UKG. Analysis results remain separate from the UKG.
+- Step 3A integration constructs in-memory `UkgGraph` records only; fixture declarations are explicit and replaceable, fixture applicability is bound to artifact identity/revision/content hash, and fixture changes participate in the effective UKG construction version. The ADR-0022 revision/content integrity diagnostic remains a future obligation when historical artifact-state lookup becomes available.
 - **Terminology rule (researcher-approved):** Do not use the terms *Input Validation* or *Request Validation* for structural correctness checking of incoming requests and artifacts. Use **Input Verification** and verification-related identifiers instead (`verify_analysis_request`, `RequestVerification`, `require_verified`, `is_verified`). Preserve *Validation* for the scientific requirements-validation concepts of the thesis. Do not apply this rule as a blind replacement to research concepts, the `validation_service` package name, or third-party APIs.
 
 ## Environment gotchas
@@ -95,12 +97,12 @@ Integration tests require `docker compose up -d` and exported `NEO4J_URI`, `NEO4
 Python `src/` layout with the accepted modular layers:
 
 - `src/validation_service/` — package root:
-  - `domain/` pure models (`artifacts.py`, `graph.py`, `analysis.py`, `hashing.py`); `application/` request/input verification + UKG identity + `ports/`; `ingestion/` parser contracts, identities, source knowledge graph builder; `analysis/` stage placeholders; `infrastructure/` Neo4j connectivity + config + `parsers/`; `api/` and `cli/` inbound placeholders.
+  - `domain/` pure models (`artifacts.py`, `graph.py`, `analysis.py`, `hashing.py`, `ukg_version.py`); `application/` request/input verification + UKG identity/version builder + `ports/`; `ingestion/` parser contracts, identities, source knowledge graph builder; `analysis/` Step 3A fixture integration and fixture data, with stage placeholders for later steps; `infrastructure/` Neo4j connectivity + config + `parsers/`; `api/` and `cli/` inbound placeholders.
   - `bootstrap.py` — only composition root; imports infrastructure, never imported by core.
 - `tests/unit/`, `tests/integration/`, `tests/fixtures/`.
 - `data/sample/` — small development fixtures only. `Dataset/` and `Study Resources/` are not package content and must not be scanned by ordinary tests.
 - `pyproject.toml`, `docker-compose.yml`, `.env.example` — project/tooling/Neo4j setup.
 - `docs/adr/`, `docs/prototype-architecture-baseline.md`, `docs/vertical-slice-v0.md`, `docs/source-kg-extraction-v0.md`, `docs/project-state-handoff.md`, `CONTEXT.md`, `README.md` — decisions, approved slice plan, extraction details, durable handoff, terminology.
-- Step 1 domain/request/state-key and Step 2 deterministic source-graph extraction are implemented; fixture integration, Neo4j graph/query adapters, orchestration, CLI, and REST are not implemented yet.
+- Step 1 domain/request/state-key, Step 2 deterministic source-graph extraction, and Step 3A in-memory fixture integration/UKG construction are implemented; Step 3B/3C and Steps 4–7 (orchestration, Neo4j graph/query adapters, CLI, REST) are not implemented yet.
 
 No service entrypoint exists yet (no FastAPI app, orchestrator, or vertical slice).
