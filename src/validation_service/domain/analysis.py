@@ -72,6 +72,9 @@ class QueryFinding:
     assertion_ids: tuple[str, ...]
     mapping_ids: tuple[str, ...]
     provenance: tuple[Provenance, ...]
+    scenario_revision: str = ""
+    test_revision: str = ""
+    basis: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,6 +93,15 @@ class EvidenceCandidate:
     basis: str
     description: str
     provenance: tuple[Provenance, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class StructuralTraceabilityResult:
+    """Typed output of the structural traceability stage."""
+
+    query_findings: tuple[QueryFinding, ...]
+    structural_findings: tuple[StructuralFinding, ...]
+    evidence_candidates: tuple[EvidenceCandidate, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,5 +148,6 @@ __all__ = [
     "EvidenceCandidate",
     "QueryFinding",
     "StructuralFinding",
+    "StructuralTraceabilityResult",
     "ValidationAssessment",
 ]

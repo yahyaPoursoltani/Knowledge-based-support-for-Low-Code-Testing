@@ -15,7 +15,12 @@ from validation_service.analysis.fixtures.loan_approval import (
     LOAN_APPROVAL_FIXTURE_MAPPINGS,
 )
 from validation_service.application.analysis_orchestrator import (
-    UkgConstructionResult,
+    AnalysisWorkflowResult,
+)
+from validation_service.application.ports.analysis import (
+    SCENARIO_TEST_CORRESPONDENCE_QUERY_NAME,
+    SCENARIO_TEST_CORRESPONDENCE_QUERY_VERSION,
+    STRUCTURAL_QUERY_BASIS,
 )
 from validation_service.application.request import AnalysisRequest, RawArtifact
 from validation_service.bootstrap import create_in_memory_application
@@ -75,12 +80,14 @@ def _provenance_text(provenance: Provenance) -> str:
     )
 
 
-def _print_result(result: UkgConstructionResult) -> None:
-    """Print the shared verification, source-KG, integration, and UKG results."""
-    input_verification = result.input_verification
-    source_kg_result = result.source_kg_result
-    integration_result = result.integration_result
-    ukg = result.ukg
+def _print_result(result: AnalysisWorkflowResult) -> None:
+    """Print construction and analytical outputs from the shared application workflow."""
+    construction_result = result.construction_result
+    analysis_result = result.analysis_result
+    input_verification = construction_result.input_verification
+    source_kg_result = construction_result.source_kg_result
+    integration_result = construction_result.integration_result
+    ukg = construction_result.ukg
 
     print("=== Input verification ===")
     print(f"errors={input_verification.errors}")
@@ -230,21 +237,129 @@ def _print_result(result: UkgConstructionResult) -> None:
         print(f"mappings_{relation.value}={count}")
     print(f"mappings_total={len(ukg.integration_mappings)}")
 
+    print("\n=== Analysis run ===")
     print(
-        "\nUKG construction completed in memory; Neo4j persistence, "
-        "Cypher analysis, and requirements validation have not been performed."
+        "AnalysisRun: "
+        f"run_id={analysis_result.run_id} "
+        f"scope_id={analysis_result.scope_id} "
+        f"outcome={analysis_result.outcome.value} "
+        f"ukg_version_id={analysis_result.ukg_version_id} "
+        f"ukg_state_key={analysis_result.ukg_state_key}"
+    )
+
+    print("\n=== Analysis method ===")
+    print(f"analysis_method_version={analysis_result.analysis_method_version}")
+    print(f"query_name={SCENARIO_TEST_CORRESPONDENCE_QUERY_NAME}")
+    print(f"query_version={SCENARIO_TEST_CORRESPONDENCE_QUERY_VERSION}")
+    print(f"query_basis={STRUCTURAL_QUERY_BASIS}")
+
+    print("\n=== Candidate discovery ===")
+    if not analysis_result.candidates:
+        print("candidates=()")
+        print(
+            "V0 Candidate Discovery is an unimplemented placeholder; "
+            "empty output is not a negative scientific claim."
+        )
+    else:
+        for candidate in analysis_result.candidates:
+            print(
+                "CandidateRelationship: "
+                f"scenario={candidate.scenario_id}@{candidate.scenario_revision} "
+                f"test={candidate.test_id}@{candidate.test_revision} "
+                f"basis={candidate.basis}"
+            )
+            for provenance in candidate.provenance:
+                print(f"  provenance: {_provenance_text(provenance)}")
+
+    print("\n=== Query findings ===")
+    for finding in analysis_result.query_findings:
+        print(
+            "QueryFinding: "
+            f"id={finding.finding_id} "
+            f"query={finding.query_name}@{finding.query_version} "
+            f"ukg_version_id={finding.ukg_version_id} "
+            f"scenario={finding.scenario_id}@{finding.scenario_revision} "
+            f"test={finding.test_id}@{finding.test_revision} "
+            f"scenario_step_ids={finding.scenario_step_ids} "
+            f"model_element_ids={finding.model_element_ids} "
+            f"test_step_ids={finding.test_step_ids} "
+            f"assertion_ids={finding.assertion_ids} "
+            f"mapping_ids={finding.mapping_ids} "
+            f"basis={finding.basis}"
+        )
+        for provenance in finding.provenance:
+            print(f"  provenance: {_provenance_text(provenance)}")
+
+    print("\n=== Structural traceability ===")
+    for finding in analysis_result.structural_findings:
+        print(
+            "StructuralFinding: "
+            f"scenario={finding.scenario_id}@{finding.scenario_revision} "
+            f"test={finding.test_id}@{finding.test_revision} "
+            f"model_element_ids={finding.model_element_ids} "
+            f"mapping_ids={finding.mapping_ids} "
+            f"basis={finding.basis}"
+        )
+        for provenance in finding.provenance:
+            print(f"  provenance: {_provenance_text(provenance)}")
+
+    print("\n=== Evidence candidates ===")
+    for evidence in analysis_result.evidence_candidates:
+        print(
+            "EvidenceCandidate: "
+            f"id={evidence.evidence_id} "
+            f"scenario={evidence.scenario_id}@{evidence.scenario_revision} "
+            f"test={evidence.test_id}@{evidence.test_revision} "
+            f"source_finding_ids={evidence.source_finding_ids} "
+            f"basis={evidence.basis} "
+            f"description={evidence.description!r}"
+        )
+        for provenance in evidence.provenance:
+            print(f"  provenance: {_provenance_text(provenance)}")
+
+    print("\n=== Validation assessment ===")
+    for assessment in analysis_result.assessments:
+        print(
+            "ValidationAssessment: "
+            f"scenario={assessment.scenario_id}@{assessment.scenario_revision} "
+            f"outcome={assessment.outcome.value} "
+            f"candidate_test_ids={assessment.candidate_test_ids} "
+            f"evidence_candidate_ids={assessment.evidence_candidate_ids} "
+            f"explanation={assessment.explanation!r}"
+        )
+
+    print("\n=== Analysis result summary ===")
+    print(f"run_id={analysis_result.run_id}")
+    print(f"scope_id={analysis_result.scope_id}")
+    print(f"outcome={analysis_result.outcome.value}")
+    print(f"analysis_method_version={analysis_result.analysis_method_version}")
+    print(f"ukg_version_id={analysis_result.ukg_version_id}")
+    print(f"ukg_state_key={analysis_result.ukg_state_key}")
+    print(f"query_findings={len(analysis_result.query_findings)}")
+    print(f"candidates={len(analysis_result.candidates)}")
+    print(f"structural_findings={len(analysis_result.structural_findings)}")
+    print(f"evidence_candidates={len(analysis_result.evidence_candidates)}")
+    print(f"assessments={len(analysis_result.assessments)}")
+    print(f"diagnostics={len(analysis_result.diagnostics)}")
+    print(f"limitations={analysis_result.limitations}")
+    print(f"artifact_states={len(analysis_result.artifact_states)}")
+
+    print(
+        "\nUKG construction and limited in-memory structural analysis completed; "
+        "real Cypher execution and Neo4j persistence were not performed, and "
+        "scientific requirements validation was not established."
     )
 
 
 def main() -> None:
-    """Build the sample request and print the shared in-memory construction result."""
+    """Build the sample request and print the complete in-memory workflow result."""
     request = _build_sample_request()
 
     application = create_in_memory_application(
         fixture_mappings=LOAN_APPROVAL_FIXTURE_MAPPINGS,
     )
 
-    result = application.construct_ukg(request)
+    result = application.analyze(request)
 
     _print_result(result)
 

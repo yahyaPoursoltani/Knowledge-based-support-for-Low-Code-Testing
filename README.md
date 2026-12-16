@@ -1,6 +1,6 @@
 # Knowledge-Based Validation Service for Behavioral Requirements and Model-Based Tests
 
-Implementation prototype of a PhD thesis. This repository holds the thesis research documentation, the planned implementation of the **Knowledge-Based Validation Service**, and the empirical evaluation material. Step 1 domain/request/state contracts, Step 2 deterministic source-graph extraction, Step 3A in-memory fixture integration/UKG construction, and Step 3B shared application orchestration/ports are implemented. Analysis stages, UKG persistence/querying, Neo4j persistence, CLI, and REST are not yet implemented. External runtime observations are out of current scope (ADR-0023).
+Implementation prototype of a PhD thesis. This repository holds the thesis research documentation, the planned implementation of the **Knowledge-Based Validation Service**, and the empirical evaluation material. Step 1 domain/request/state contracts, Step 2 deterministic source-graph extraction, Step 3A in-memory fixture integration/UKG construction, Step 3B shared application orchestration/ports, and Step 3C in-memory structural analysis/AnalysisResult construction are implemented. Real Cypher execution, UKG persistence/querying, Neo4j persistence, CLI, and REST are not yet implemented. External runtime observations are out of current scope (ADR-0023).
 
 ## Research problem
 
@@ -360,7 +360,7 @@ Communication between the thesis service and the external subsystem occurs throu
 | Path | Purpose |
 | --- | --- |
 | `CONTEXT.md` | Project context and established terminology |
-| `docs/vertical-slice-v0.md` | Graph-oriented vertical-slice plan; Steps 1–2, Step 3A, and Step 3B implemented; Step 3C and 4–7 not implemented |
+| `docs/vertical-slice-v0.md` | Graph-oriented vertical-slice plan; Steps 1–2 and 3A–3C implemented; Steps 4–7 not implemented |
 | `docs/source-kg-extraction-v0.md` | Step 2 supported BPMN/Gherkin/Test subsets, identity conventions, diagnostics |
 | `docs/project-state-handoff.md` | Durable implementation/context handoff for future sessions |
 | `docs/prototype-architecture-baseline.md` | Accepted prototype architecture for the first implementation slice |
@@ -418,12 +418,12 @@ Restart the local stack and verify connectivity (stop first if already running):
 
 There is no application entrypoint yet; `run.bat` starts the service stack and
 reports that fact. Step 1 domain/request/state contracts, Step 2 source-graph
-extraction, Step 3A in-memory UKG construction, and Step 3B shared application
-orchestration/ports are implemented, but analysis stages, Neo4j
-persistence/querying, CLI, REST, and end-to-end verification are not; see
-`docs/vertical-slice-v0.md` and `docs/source-kg-extraction-v0.md`. Once
-`validation_service/__main__.py` exists, the same script starts the application
-after the services are healthy.
+extraction, Step 3A in-memory UKG construction, Step 3B shared application
+orchestration/ports, and Step 3C in-memory structural analysis/AnalysisResult
+construction are implemented, but real Cypher/Neo4j persistence/querying, CLI,
+REST, and end-to-end verification are not; see `docs/vertical-slice-v0.md` and
+`docs/source-kg-extraction-v0.md`. Once `validation_service/__main__.py` exists,
+the same script starts the application after the services are healthy.
 
 **Neo4j password note:** `NEO4J_PASSWORD` is applied only when the data volume is
 first initialized. Changing `.env` later leaves the old password in the volume,

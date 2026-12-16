@@ -4,11 +4,18 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from validation_service.analysis.candidate_discovery import CandidateDiscoveryStage
+from validation_service.analysis.in_memory_query import InMemoryQueryAdapter
 from validation_service.analysis.knowledge_graph_integration import (
     FixtureMappingSpec,
     KnowledgeGraphIntegrator,
 )
+from validation_service.analysis.structural_traceability import (
+    StructuralTraceabilityStage,
+)
+from validation_service.analysis.validation_assessment import ValidationAssessmentStage
 from validation_service.application.analysis_orchestrator import AnalysisOrchestrator
+from validation_service.application.analysis_run_ids import UuidAnalysisRunIdGenerator
 from validation_service.infrastructure.parsers.bpmn_xml import ElementTreeBpmnParser
 from validation_service.infrastructure.parsers.gherkin import LineGherkinParser
 from validation_service.infrastructure.parsers.test_json import JsonTestCaseParser
@@ -32,9 +39,16 @@ def create_in_memory_application(
     knowledge_graph_integrator = KnowledgeGraphIntegrator(
         fixture_mappings=fixture_mappings,
     )
+    query_adapter = InMemoryQueryAdapter()
     return AnalysisOrchestrator(
         source_kg_builder=source_kg_builder,
         knowledge_graph_integrator=knowledge_graph_integrator,
+        candidate_discovery=CandidateDiscoveryStage(),
+        structural_traceability=StructuralTraceabilityStage(
+            query_port=query_adapter,
+        ),
+        validation_assessment=ValidationAssessmentStage(),
+        run_id_generator=UuidAnalysisRunIdGenerator(),
     )
 
 

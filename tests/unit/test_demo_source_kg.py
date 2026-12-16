@@ -34,6 +34,14 @@ def test_extended_demo_executes_without_neo4j() -> None:
     assert "=== Unmapped artifacts ===" in output
     assert "=== Integration diagnostics ===" in output
     assert "=== UKG summary ===" in output
+    assert "=== Analysis run ===" in output
+    assert "=== Analysis method ===" in output
+    assert "=== Candidate discovery ===" in output
+    assert "=== Query findings ===" in output
+    assert "=== Structural traceability ===" in output
+    assert "=== Evidence candidates ===" in output
+    assert "=== Validation assessment ===" in output
+    assert "=== Analysis result summary ===" in output
     assert "mappings_total=4" in output
     assert "mappings_expresses=2" in output
     assert "mappings_exercises=1" in output
@@ -43,9 +51,21 @@ def test_extended_demo_executes_without_neo4j() -> None:
     assert "scenario_steps=4" in output
     assert "test_steps=2" in output
     assert "assertions=1" in output
+    assert "query_findings=1" in output
+    assert "candidates=0" in output
+    assert "structural_findings=1" in output
+    assert "evidence_candidates=1" in output
+    assert "assessments=1" in output
+    assert "outcome=not_assessed" in output
+    assert "QueryFinding:" in output
+    assert "StructuralFinding:" in output
+    assert "EvidenceCandidate:" in output
+    assert "ValidationAssessment:" in output
+    assert "V0 Candidate Discovery is an unimplemented placeholder" in output
     assert (
-        "UKG construction completed in memory; Neo4j persistence, "
-        "Cypher analysis, and requirements validation have not been performed."
+        "UKG construction and limited in-memory structural analysis completed; "
+        "real Cypher execution and Neo4j persistence were not performed, and "
+        "scientific requirements validation was not established."
     ) in output
     assert "Neo4j connectivity:" not in output
 
@@ -53,10 +73,14 @@ def test_extended_demo_executes_without_neo4j() -> None:
 def test_extended_demo_delegates_to_shared_application_workflow() -> None:
     source = DEMO_SCRIPT.read_text(encoding="utf-8")
     assert "create_in_memory_application" in source
-    assert "application.construct_ukg(request)" in source
+    assert "application.analyze(request)" in source
     for forbidden in (
         "SourceKnowledgeGraphBuilder",
         "KnowledgeGraphIntegrator",
+        "InMemoryQueryAdapter",
+        "CandidateDiscoveryStage",
+        "StructuralTraceabilityStage",
+        "ValidationAssessmentStage",
         "ElementTreeBpmnParser",
         "LineGherkinParser",
         "JsonTestCaseParser",

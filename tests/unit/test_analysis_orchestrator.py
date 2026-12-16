@@ -9,6 +9,7 @@ import pytest
 from validation_service.analysis.fixtures.loan_approval import (
     LOAN_APPROVAL_FIXTURE_MAPPINGS,
 )
+from validation_service.analysis.in_memory_query import InMemoryQueryAdapter
 from validation_service.analysis.knowledge_graph_integration import (
     KnowledgeGraphIntegrationError,
     KnowledgeGraphIntegrator,
@@ -16,11 +17,22 @@ from validation_service.analysis.knowledge_graph_integration import (
 from validation_service.analysis.knowledge_graph_integration import (
     KnowledgeGraphIntegrationResult as IntegrationModuleResult,
 )
+from validation_service.analysis.structural_traceability import (
+    StructuralTraceabilityStage,
+)
+from validation_service.analysis.validation_assessment import ValidationAssessmentStage
 from validation_service.application.analysis_orchestrator import (
+    ANALYSIS_METHOD_VERSION,
+    V0_ANALYSIS_LIMITATION,
     AnalysisOrchestrator,
+    AnalysisWorkflowResult,
     UkgConstructionResult,
 )
 from validation_service.application.errors import InvalidAnalysisRequest
+from validation_service.application.ports.analysis import (
+    AnalyticalQueryError,
+    ScenarioTestCorrespondenceQuery,
+)
 from validation_service.application.request import (
     AnalysisRequest,
     RawArtifact,
@@ -28,6 +40,11 @@ from validation_service.application.request import (
 )
 from validation_service.application.ukg_identity import build_ukg_version
 from validation_service.bootstrap import create_in_memory_application
+from validation_service.domain.analysis import (
+    AnalysisOutcome,
+    AssessmentOutcome,
+    StructuralTraceabilityResult,
+)
 from validation_service.domain.artifacts import (
     AnalysisScope,
     ArtifactKind,
@@ -389,3 +406,325 @@ def test_in_memory_application_factory_runs_without_neo4j_credentials(
     assert isinstance(application, AnalysisOrchestrator)
     assert isinstance(result, UkgConstructionResult)
     assert result.ukg_version.state_key == EXPECTED_STATE_KEY
+
+
+class _FixedRunIdGenerator:
+    def __init__(self, run_ids: tuple[str, ...], events: list[str]):
+        self._run_ids = iter(run_ids)
+        self.events = events
+
+    def next_run_id(self) -> str:
+        self.events.append("run_id")
+        return next(self._run_ids)
+
+
+class _RecordingQueryPort:
+    def __init__(
+        self,
+        delegate: InMemoryQueryAdapter,
+        events: list[str],
+    ):
+        self.delegate = delegate
+        self.events = events
+        self.calls: list[tuple[ScenarioTestCorrespondenceQuery, object]] = []
+
+    def execute(
+        self,
+        query: ScenarioTestCorrespondenceQuery,
+        *,
+        ukg,
+    ):
+        self.events.append("query")
+        self.calls.append((query, ukg))
+        return self.delegate.execute(query, ukg=ukg)
+
+
+class _RecordingCandidateDiscovery:
+    def __init__(self, events: list[str]):
+        self.events = events
+        self.calls: list[object] = []
+
+    def discover(self, *, ukg):
+        self.events.append("candidate_discovery")
+        self.calls.append(ukg)
+        return ()
+
+
+class _RecordingStructuralTraceability:
+    def __init__(self, delegate, events: list[str]):
+        self.delegate = delegate
+        self.events = events
+        self.calls: list[object] = []
+        self.results = []
+
+    def analyze(self, *, ukg) -> StructuralTraceabilityResult:
+        self.events.append("structural_traceability")
+        self.calls.append(ukg)
+        result = self.delegate.analyze(ukg=ukg)
+        self.results.append(result)
+        return result
+
+
+class _RecordingValidationAssessment:
+    def __init__(self, delegate, events: list[str]):
+        self.delegate = delegate
+        self.events = events
+        self.calls: list[dict[str, object]] = []
+
+    def assess(
+        self,
+        *,
+        scenarios,
+        candidates,
+        evidence_candidates,
+    ):
+        self.events.append("validation_assessment")
+        self.calls.append(
+            {
+                "scenarios": scenarios,
+                "candidates": candidates,
+                "evidence_candidates": evidence_candidates,
+            }
+        )
+        return self.delegate.assess(
+            scenarios=scenarios,
+            candidates=candidates,
+            evidence_candidates=evidence_candidates,
+        )
+
+
+class _FailingQueryPort:
+    def execute(self, query, *, ukg):
+        raise AnalyticalQueryError("synthetic query failure")
+
+
+class _FailingStructuralTraceability:
+    def analyze(self, *, ukg):
+        raise RuntimeError("synthetic stage failure")
+
+
+def _full_orchestrator(
+    *,
+    events: list[str] | None = None,
+    fixture_mappings=LOAN_APPROVAL_FIXTURE_MAPPINGS,
+    run_ids: tuple[str, ...] = ("run-1", "run-2"),
+    analysis_method_version: str = ANALYSIS_METHOD_VERSION,
+    structural_traceability=None,
+    validation_assessment=None,
+):
+    events = [] if events is None else events
+    query_port = _RecordingQueryPort(InMemoryQueryAdapter(), events)
+    structural = structural_traceability or _RecordingStructuralTraceability(
+        StructuralTraceabilityStage(query_port=query_port),
+        events,
+    )
+    validation = validation_assessment or _RecordingValidationAssessment(
+        ValidationAssessmentStage(),
+        events,
+    )
+    return AnalysisOrchestrator(
+        source_kg_builder=_RecordingSourceBuilder(_source_builder(), events),
+        knowledge_graph_integrator=_RecordingIntegrator(
+            KnowledgeGraphIntegrator(fixture_mappings=fixture_mappings),
+            events,
+        ),
+        candidate_discovery=_RecordingCandidateDiscovery(events),
+        structural_traceability=structural,
+        validation_assessment=validation,
+        run_id_generator=_FixedRunIdGenerator(run_ids, events),
+        analysis_method_version=analysis_method_version,
+    )
+
+
+def test_analyze_executes_complete_workflow_in_order() -> None:
+    events: list[str] = []
+    orchestrator = _full_orchestrator(events=events, run_ids=("run-sequence",))
+
+    result = orchestrator.analyze(_request())
+
+    assert events == [
+        "source_build",
+        "fixture_fingerprint",
+        "integrate",
+        "run_id",
+        "candidate_discovery",
+        "structural_traceability",
+        "query",
+        "validation_assessment",
+    ]
+    assert isinstance(result, AnalysisWorkflowResult)
+    assert isinstance(result.construction_result, UkgConstructionResult)
+    assert result.ukg is result.construction_result.ukg
+    assert result.ukg_version is result.construction_result.ukg_version
+    analysis_result = result.analysis_result
+    assert analysis_result.run_id == "run-sequence"
+    assert analysis_result.scope_id == "demo-scope-1"
+    assert analysis_result.outcome is AnalysisOutcome.COMPLETED
+    assert analysis_result.analysis_method_version == ANALYSIS_METHOD_VERSION
+    assert analysis_result.ukg_version_id == (
+        "ukg-e86f29f8a93ec55b144ee09aae0d085e94fd9b637695723609c7e66228fd9731"
+    )
+    assert analysis_result.ukg_state_key == EXPECTED_STATE_KEY
+    assert analysis_result.candidates == ()
+    assert len(analysis_result.query_findings) == 1
+    assert len(analysis_result.structural_findings) == 1
+    assert len(analysis_result.evidence_candidates) == 1
+    assert len(analysis_result.assessments) == 1
+    assert analysis_result.assessments[0].outcome is AssessmentOutcome.NOT_ASSESSED
+    assert analysis_result.assessments[0].candidate_test_ids == ()
+    assert analysis_result.assessments[0].evidence_candidate_ids == (
+        analysis_result.evidence_candidates[0].evidence_id,
+    )
+    assert analysis_result.limitations == (V0_ANALYSIS_LIMITATION,)
+
+
+def test_analyze_blocking_input_error_prevents_all_processing() -> None:
+    events: list[str] = []
+    orchestrator = _full_orchestrator(events=events)
+
+    with pytest.raises(InvalidAnalysisRequest):
+        orchestrator.analyze(_request(bpmn_content=""))
+
+    assert events == []
+
+
+def test_analyze_query_failure_propagates() -> None:
+    structural = _RecordingStructuralTraceability(
+        StructuralTraceabilityStage(query_port=_FailingQueryPort()),
+        [],
+    )
+    orchestrator = _full_orchestrator(
+        run_ids=("run-query-failure",),
+        structural_traceability=structural,
+    )
+
+    with pytest.raises(AnalyticalQueryError, match="synthetic query failure"):
+        orchestrator.analyze(_request())
+
+
+def test_analyze_stage_failure_propagates() -> None:
+    orchestrator = _full_orchestrator(
+        run_ids=("run-stage-failure",),
+        structural_traceability=_FailingStructuralTraceability(),
+    )
+
+    with pytest.raises(RuntimeError, match="synthetic stage failure"):
+        orchestrator.analyze(_request())
+
+
+def test_analyze_preserves_diagnostics_and_artifact_states() -> None:
+    orchestrator = _full_orchestrator(run_ids=("run-diagnostics",))
+
+    result = orchestrator.analyze(_request(scenario_content=""))
+
+    diagnostic_codes = {diagnostic.code for diagnostic in result.analysis_result.diagnostics}
+    assert "missing_artifact_content" in diagnostic_codes
+    assert "fixture_mapping_not_applicable" in diagnostic_codes
+    assert (
+        result.analysis_result.artifact_states
+        is result.construction_result.source_kg_result.artifact_states
+    )
+    assert result.analysis_result.candidates == ()
+    assert result.analysis_result.query_findings == ()
+    assert result.analysis_result.structural_findings == ()
+    assert result.analysis_result.evidence_candidates == ()
+    assert result.analysis_result.assessments == ()
+
+
+def test_repeated_analysis_runs_have_distinct_ids_but_same_ukg_identity() -> None:
+    orchestrator = _full_orchestrator(run_ids=("run-1", "run-2"))
+
+    first = orchestrator.analyze(_request())
+    second = orchestrator.analyze(_request())
+
+    assert first.analysis_result.run_id == "run-1"
+    assert second.analysis_result.run_id == "run-2"
+    assert first.analysis_result.run_id != second.analysis_result.run_id
+    assert first.analysis_result.ukg_state_key == EXPECTED_STATE_KEY
+    assert second.analysis_result.ukg_state_key == EXPECTED_STATE_KEY
+    assert first.analysis_result.ukg_version_id == second.analysis_result.ukg_version_id
+    assert first.analysis_result.query_findings == second.analysis_result.query_findings
+    assert first.analysis_result.evidence_candidates == (
+        second.analysis_result.evidence_candidates
+    )
+
+
+def test_analysis_method_version_does_not_change_ukg_identity() -> None:
+    default_orchestrator = _full_orchestrator(run_ids=("run-default",))
+    alternate_orchestrator = _full_orchestrator(
+        run_ids=("run-alternate",),
+        analysis_method_version="analysis-method-v2",
+    )
+
+    default_result = default_orchestrator.analyze(_request())
+    alternate_result = alternate_orchestrator.analyze(_request())
+
+    assert default_result.analysis_result.analysis_method_version == (
+        ANALYSIS_METHOD_VERSION
+    )
+    assert alternate_result.analysis_result.analysis_method_version == (
+        "analysis-method-v2"
+    )
+    assert (
+        default_result.analysis_result.ukg_state_key
+        == alternate_result.analysis_result.ukg_state_key
+        == EXPECTED_STATE_KEY
+    )
+    assert (
+        default_result.analysis_result.ukg_version_id
+        == alternate_result.analysis_result.ukg_version_id
+    )
+    assert default_result.analysis_result.query_findings == (
+        alternate_result.analysis_result.query_findings
+    )
+
+
+def test_analyze_positive_sample_expected_result_contents() -> None:
+    result = create_in_memory_application(
+        fixture_mappings=LOAN_APPROVAL_FIXTURE_MAPPINGS
+    ).analyze(_request())
+
+    analysis = result.analysis_result
+    assert analysis.outcome is AnalysisOutcome.COMPLETED
+    assert analysis.run_id.startswith("run-")
+    assert analysis.analysis_method_version == ANALYSIS_METHOD_VERSION
+    assert analysis.ukg_state_key == EXPECTED_STATE_KEY
+    assert analysis.candidates == ()
+    assert len(analysis.query_findings) == 1
+    assert len(analysis.structural_findings) == 1
+    assert len(analysis.evidence_candidates) == 1
+    assert len(analysis.assessments) == 1
+    query_finding = analysis.query_findings[0]
+    assert query_finding.finding_id.startswith("qf-")
+    assert query_finding.scenario_id == "S1"
+    assert query_finding.scenario_revision == "r1"
+    assert query_finding.test_id == "T1"
+    assert query_finding.test_revision == "r1"
+    assert query_finding.scenario_step_ids == (
+        "scenario/S1@r1/step/2",
+        "scenario/S1@r1/step/3",
+    )
+    assert query_finding.model_element_ids == (
+        "model/loan-bpmn@r1/element/check-eligibility",
+        "model/loan-bpmn@r1/element/approved",
+    )
+    assert query_finding.test_step_ids == ("test/T1@r1/step/0",)
+    assert query_finding.assertion_ids == ("test/T1@r1/assertion/0",)
+    assert len(query_finding.mapping_ids) == 4
+    assert query_finding.basis == "explicit_fixture"
+    evidence = analysis.evidence_candidates[0]
+    assert evidence.evidence_id.startswith("evidence-")
+    assert evidence.source_finding_ids == (query_finding.finding_id,)
+    assert evidence.basis == "explicit_fixture"
+    assessment = analysis.assessments[0]
+    assert assessment.scenario_id == "S1"
+    assert assessment.outcome is AssessmentOutcome.NOT_ASSESSED
+    assert assessment.candidate_test_ids == ()
+    assert assessment.evidence_candidate_ids == (evidence.evidence_id,)
+    assert analysis.diagnostics == ()
+    assert analysis.limitations == (V0_ANALYSIS_LIMITATION,)
+
+
+def test_analyze_without_analytical_dependencies_raises_explicit_error() -> None:
+    with pytest.raises(RuntimeError, match="analytical dependencies"):
+        _orchestrator().analyze(_request())

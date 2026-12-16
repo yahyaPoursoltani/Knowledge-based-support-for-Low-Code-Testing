@@ -135,7 +135,7 @@ The integrated, versioned graph combining the Model KG, Scenario KG, and Test KG
 
 ### Graph Query Finding
 
-The result of a read-only analytical Cypher query against exactly one UKG version: matched elements/paths plus provenance and mapping/query basis. A query finding is not automatically validation evidence; an empty finding is not proof of absence.
+The result of a read-only analytical Cypher query against exactly one UKG version: matched elements/paths plus provenance and mapping/query basis. A query finding is not automatically validation evidence; an empty finding is not proof of absence. Step 3C's `QueryFinding` carries scenario/test revisions and mapping `basis` alongside IDs and provenance; provisional `EvidenceCandidate`s may be derived from actual findings but remain non-validation evidence candidates.
 
 ### Validation Evidence Candidate
 
