@@ -90,6 +90,17 @@ def test_extended_demo_delegates_to_shared_application_workflow() -> None:
         assert forbidden not in source
 
 
+def test_demo_supports_explicit_neo4j_persistence_mode() -> None:
+    source = DEMO_SCRIPT.read_text(encoding="utf-8")
+    assert "--neo4j" in source
+    assert "construct_and_persist_ukg(request)" in source
+    assert "application.get_ukg(version.version_id)" in source
+    assert "round-trip UKG verification failed" in source
+    assert "http://localhost:7474/browser/" in source
+    assert ":param version_id" in source
+    assert "_run_in_memory_demo" in source
+
+
 def test_in_memory_demo_path_does_not_load_neo4j_driver() -> None:
     environment = os.environ.copy()
     environment["PYTHONDONTWRITEBYTECODE"] = "1"

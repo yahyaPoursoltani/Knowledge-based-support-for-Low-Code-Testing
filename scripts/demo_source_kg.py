@@ -1,14 +1,17 @@
-﻿r"""Step 2/3A/3B demo: shared in-memory source-KG and UKG workflow.
+﻿r"""Step 2/3A/3B/3C/4A demo: in-memory workflow and optional Neo4j persistence.
 
-Run from the repository root with the project virtual environment:
+Run the in-memory demonstration without Neo4j:
 
     .\.venv\Scripts\python.exe scripts\demo_source_kg.py
 
-No Neo4j, Docker, credentials, or additional dependencies are required.
+Run the persistence-enabled demonstration (requires local Neo4j settings):
+
+    .\.venv\Scripts\python.exe scripts\demo_source_kg.py --neo4j
 """
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 from validation_service.analysis.fixtures.loan_approval import (
@@ -16,6 +19,8 @@ from validation_service.analysis.fixtures.loan_approval import (
 )
 from validation_service.application.analysis_orchestrator import (
     AnalysisWorkflowResult,
+    PersistedUkgResult,
+    UkgConstructionResult,
 )
 from validation_service.application.ports.analysis import (
     SCENARIO_TEST_CORRESPONDENCE_QUERY_NAME,
@@ -23,14 +28,18 @@ from validation_service.application.ports.analysis import (
     STRUCTURAL_QUERY_BASIS,
 )
 from validation_service.application.request import AnalysisRequest, RawArtifact
-from validation_service.bootstrap import create_in_memory_application
+from validation_service.bootstrap import (
+    create_in_memory_application,
+    create_neo4j_application,
+    create_neo4j_connection,
+)
 from validation_service.domain.artifacts import (
     AnalysisScope,
     ArtifactKind,
     Provenance,
     TargetProcessRef,
 )
-from validation_service.domain.graph import MappingRelation
+from validation_service.domain.graph import MappingRelation, UkgGraph
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SAMPLE_DIR = REPO_ROOT / "data" / "sample" / "loan-approval"
@@ -80,10 +89,8 @@ def _provenance_text(provenance: Provenance) -> str:
     )
 
 
-def _print_result(result: AnalysisWorkflowResult) -> None:
-    """Print construction and analytical outputs from the shared application workflow."""
-    construction_result = result.construction_result
-    analysis_result = result.analysis_result
+def _print_construction_result(construction_result: UkgConstructionResult) -> None:
+    """Print the existing source-KG and UKG construction output sections."""
     input_verification = construction_result.input_verification
     source_kg_result = construction_result.source_kg_result
     integration_result = construction_result.integration_result
@@ -237,6 +244,13 @@ def _print_result(result: AnalysisWorkflowResult) -> None:
         print(f"mappings_{relation.value}={count}")
     print(f"mappings_total={len(ukg.integration_mappings)}")
 
+
+def _print_result(result: AnalysisWorkflowResult) -> None:
+    """Print the complete in-memory construction and analytical workflow outputs."""
+    construction_result = result.construction_result
+    analysis_result = result.analysis_result
+    _print_construction_result(construction_result)
+
     print("\n=== Analysis run ===")
     print(
         "AnalysisRun: "
@@ -351,17 +365,197 @@ def _print_result(result: AnalysisWorkflowResult) -> None:
     )
 
 
-def main() -> None:
-    """Build the sample request and print the complete in-memory workflow result."""
-    request = _build_sample_request()
+def _browser_queries(version_id: str) -> str:
+    lines = [
+        f":param version_id => '{version_id}';",
+        "",
+        "// A. List stored UKG versions",
+        "MATCH (v:UkgVersion)",
+        "RETURN v.version_id AS version_id, v.state_key AS state_key,",
+        "       v.construction_version AS construction_version,",
+        "       v.schema_version AS schema_version,",
+        "       v.domain_digest AS domain_digest",
+        "ORDER BY v.version_id;",
+        "",
+        "// B. Display complete selected UKG",
+        "MATCH (a {version_id: $version_id})",
+        "OPTIONAL MATCH (a)-[r {version_id: $version_id}]",
+        "  ->(b {version_id: $version_id})",
+        "RETURN a, r, b;",
+        "",
+        "// C. Display Model KG",
+        "MATCH (v:UkgVersion {version_id: $version_id})",
+        "MATCH (v)-[:HAS_MODEL {version_id: $version_id}]->(pm:ProcessModel)",
+        "WHERE pm.version_id = $version_id",
+        "MATCH (pm)-[:HAS_ELEMENT {version_id: $version_id}]->(el:ModelElement)",
+        "WHERE el.version_id = $version_id",
+        "OPTIONAL MATCH (el)-[flow:FLOWS_TO {version_id: $version_id}]",
+        "  ->(next:ModelElement {version_id: $version_id})",
+        "RETURN pm, el, flow, next",
+        "ORDER BY el.position;",
+        "",
+        "// D. Display Scenario KG",
+        "MATCH (v:UkgVersion {version_id: $version_id})",
+        "MATCH (v)-[:HAS_SCENARIO {version_id: $version_id}]->(s:Scenario)",
+        "WHERE s.version_id = $version_id",
+        "OPTIONAL MATCH (s)-[:HAS_STEP {version_id: $version_id}]",
+        "  ->(step:ScenarioStep {version_id: $version_id})",
+        "RETURN s, step",
+        "ORDER BY s.position, step.position;",
+        "",
+        "// E. Display Test KG",
+        "MATCH (v:UkgVersion {version_id: $version_id})",
+        "MATCH (v)-[:HAS_TEST {version_id: $version_id}]->(t:TestCase)",
+        "WHERE t.version_id = $version_id",
+        "OPTIONAL MATCH (t)-[:HAS_STEP {version_id: $version_id}]",
+        "  ->(ts:TestStep {version_id: $version_id})",
+        "OPTIONAL MATCH (t)-[:HAS_ASSERTION {version_id: $version_id}]",
+        "  ->(a:Assertion {version_id: $version_id})",
+        "RETURN t, ts, a",
+        "ORDER BY t.position, ts.position, a.position;",
+        "",
+        "// F. Display cross-source integration relationships",
+        "MATCH (v:UkgVersion {version_id: $version_id})",
+        "MATCH (v)-[:HAS_SCENARIO {version_id: $version_id}]->(s:Scenario)",
+        "WHERE s.version_id = $version_id",
+        "MATCH (s)-[:HAS_STEP {version_id: $version_id}]",
+        "  ->(start:ScenarioStep {version_id: $version_id})",
+        "MATCH (start)-[r:EXPRESSES {version_id: $version_id}]",
+        "  ->(target:ModelElement {version_id: $version_id})",
+        "RETURN start, r, target",
+        "UNION ALL",
+        "MATCH (v:UkgVersion {version_id: $version_id})",
+        "MATCH (v)-[:HAS_TEST {version_id: $version_id}]->(t:TestCase)",
+        "WHERE t.version_id = $version_id",
+        "MATCH (t)-[:HAS_STEP {version_id: $version_id}]",
+        "  ->(start:TestStep {version_id: $version_id})",
+        "MATCH (start)-[r:EXERCISES {version_id: $version_id}]",
+        "  ->(target:ModelElement {version_id: $version_id})",
+        "RETURN start, r, target",
+        "UNION ALL",
+        "MATCH (v:UkgVersion {version_id: $version_id})",
+        "MATCH (v)-[:HAS_TEST {version_id: $version_id}]->(t:TestCase)",
+        "WHERE t.version_id = $version_id",
+        "MATCH (t)-[:HAS_ASSERTION {version_id: $version_id}]",
+        "  ->(start:Assertion {version_id: $version_id})",
+        "MATCH (start)-[r:CHECKS {version_id: $version_id}]",
+        "  ->(target:ModelElement {version_id: $version_id})",
+        "RETURN start, r, target;",
+        "",
+        "// G. Inspect artifact provenance and mapping properties",
+        "MATCH (v:UkgVersion {version_id: $version_id})",
+        "MATCH (v)-[:HAS_ARTIFACT {version_id: $version_id}]->(a:Artifact)",
+        "WHERE a.version_id = $version_id",
+        "RETURN a.artifact_id, a.kind, a.revision, a.content_hash, a.status,",
+        "       a.external_process_id, a.bpmn_internal_process_id,",
+        "       a.diagnostics_json;",
+        "",
+        "MATCH (v:UkgVersion {version_id: $version_id})",
+        "MATCH (v)-[:HAS_SCENARIO {version_id: $version_id}]->(s:Scenario)",
+        "WHERE s.version_id = $version_id",
+        "MATCH (s)-[:HAS_STEP {version_id: $version_id}]",
+        "  ->(step:ScenarioStep {version_id: $version_id})",
+        "MATCH (step)-[r:EXPRESSES {version_id: $version_id}]",
+        "  ->(m:ModelElement {version_id: $version_id})",
+        "RETURN r.mapping_id, r.basis, r.inferred, r.provenance_json,",
+        "       step.step_id, m.element_id;",
+        "",
+        "// H. Count nodes and relationships for selected version",
+        "MATCH (n) WHERE n.version_id = $version_id",
+        "UNWIND labels(n) AS label",
+        "RETURN 'node' AS kind, label AS name, count(*) AS count",
+        "UNION ALL",
+        "MATCH ()-[r]->() WHERE r.version_id = $version_id",
+        "RETURN 'relationship' AS kind, type(r) AS name, count(*) AS count",
+        "ORDER BY kind, name;",
+        "",
+        "// I. Detect unexpected cross-version relationships",
+        "MATCH (a)-[r]->(b)",
+        "WHERE a.version_id = $version_id",
+        "   OR b.version_id = $version_id",
+        "   OR r.version_id = $version_id",
+        "WITH a, r, b",
+        "WHERE coalesce(a.version_id, '') <> $version_id",
+        "   OR coalesce(b.version_id, '') <> $version_id",
+        "   OR coalesce(r.version_id, '') <> $version_id",
+        "RETURN a, r, b;",
+    ]
+    return "\n".join(lines)
 
+
+def _print_neo4j_persistence_result(
+    persisted: PersistedUkgResult,
+    stored_ukg: UkgGraph,
+) -> None:
+    """Print persistence/retrieval status plus Browser inspection instructions."""
+    _print_construction_result(persisted.construction_result)
+    version = persisted.persistence_result.ukg_version
+    print("\n=== UKG persistence ===")
+    print(f"version_id={version.version_id}")
+    print(f"state_key={version.state_key}")
+    print(f"outcome={persisted.persistence_result.outcome.value}")
+    print(f"integrity_diagnostics={persisted.persistence_result.diagnostics}")
+    print(f"retrieved_graph_equals_constructed={stored_ukg == persisted.construction_result.ukg}")
+    model = stored_ukg.model_graph.process_model
+    scenarios = stored_ukg.scenario_graph.scenarios
+    tests = stored_ukg.test_graph.test_cases
+    print(f"retrieved_model_elements={len(model.elements)}")
+    print(f"retrieved_model_flows={len(model.flows)}")
+    print(f"retrieved_scenarios={len(scenarios)}")
+    print(f"retrieved_scenario_steps={sum(len(scenario.steps) for scenario in scenarios)}")
+    print(f"retrieved_test_cases={len(tests)}")
+    print(f"retrieved_test_steps={sum(len(test_case.steps) for test_case in tests)}")
+    print(f"retrieved_assertions={sum(len(test_case.assertions) for test_case in tests)}")
+    print(f"retrieved_artifact_states={len(stored_ukg.artifact_states)}")
+    print(f"retrieved_mappings={len(stored_ukg.integration_mappings)}")
+
+    print("\n=== Neo4j Browser inspection ===")
+    print("Browser URL: http://localhost:7474/browser/")
+    print("Bolt URI: bolt://localhost:7687")
+    print("Use NEO4J_USER / NEO4J_PASSWORD from .env or the process environment.")
+    print("Paste the following parameter command and read-only queries:")
+    print(_browser_queries(version.version_id))
+
+    print(
+        "\nUKG persistence and retrieval completed in Neo4j; the in-memory "
+        "analysis pipeline was not run in persistence-only mode, real Cypher "
+        "analysis was not performed, and scientific requirements validation "
+        "was not established."
+    )
+
+
+def _run_in_memory_demo() -> None:
+    request = _build_sample_request()
     application = create_in_memory_application(
         fixture_mappings=LOAN_APPROVAL_FIXTURE_MAPPINGS,
     )
-
     result = application.analyze(request)
-
     _print_result(result)
+
+
+def _run_neo4j_demo() -> None:
+    request = _build_sample_request()
+    with create_neo4j_connection() as connection:
+        application = create_neo4j_application(
+            connection=connection,
+            fixture_mappings=LOAN_APPROVAL_FIXTURE_MAPPINGS,
+        )
+        persisted = application.construct_and_persist_ukg(request)
+        version = persisted.persistence_result.ukg_version
+        stored_ukg = application.get_ukg(version.version_id)
+        if stored_ukg is None:
+            raise RuntimeError("persisted UKG version could not be retrieved")
+        if stored_ukg != persisted.construction_result.ukg:
+            raise RuntimeError("round-trip UKG verification failed")
+        _print_neo4j_persistence_result(persisted, stored_ukg)
+
+
+def main() -> None:
+    """Run the in-memory demo, or the Neo4j persistence demo with --neo4j."""
+    if "--neo4j" in sys.argv[1:]:
+        _run_neo4j_demo()
+    else:
+        _run_in_memory_demo()
 
 
 if __name__ == "__main__":

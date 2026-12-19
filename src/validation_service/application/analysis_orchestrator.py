@@ -14,6 +14,10 @@ from validation_service.application.ports.construction import (
     KnowledgeGraphIntegrationPort,
     SourceKnowledgeGraphConstructionPort,
 )
+from validation_service.application.ports.persistence import (
+    UkgPersistenceResult,
+    UkgRepositoryPort,
+)
 from validation_service.application.request import (
     AnalysisRequest,
     RequestVerification,
@@ -77,6 +81,22 @@ class AnalysisWorkflowResult:
         return self.construction_result.ukg_version
 
 
+@dataclass(frozen=True, slots=True)
+class PersistedUkgResult:
+    """Application result of constructing and persisting an immutable UKG."""
+
+    construction_result: UkgConstructionResult
+    persistence_result: UkgPersistenceResult
+
+    @property
+    def ukg(self) -> UkgGraph:
+        return self.construction_result.ukg
+
+    @property
+    def ukg_version(self) -> UkgVersion:
+        return self.construction_result.ukg_version
+
+
 def _combined_diagnostics(
     construction_result: UkgConstructionResult,
 ) -> tuple[Diagnostic, ...]:
@@ -111,6 +131,7 @@ class AnalysisOrchestrator:
         validation_assessment: ValidationAssessmentPort | None = None,
         run_id_generator: AnalysisRunIdGeneratorPort | None = None,
         analysis_method_version: str = ANALYSIS_METHOD_VERSION,
+        ukg_repository: UkgRepositoryPort | None = None,
     ) -> None:
         if not isinstance(analysis_method_version, str) or (
             not analysis_method_version.strip()
@@ -123,6 +144,7 @@ class AnalysisOrchestrator:
         self._validation_assessment = validation_assessment
         self._run_id_generator = run_id_generator
         self._analysis_method_version = analysis_method_version
+        self._ukg_repository = ukg_repository
 
     def construct_ukg(self, request: AnalysisRequest) -> UkgConstructionResult:
         """Construct an integrated UKG from one verified Analysis Request."""
@@ -209,11 +231,32 @@ class AnalysisOrchestrator:
             analysis_result=analysis_result,
         )
 
+    def construct_and_persist_ukg(
+        self,
+        request: AnalysisRequest,
+    ) -> PersistedUkgResult:
+        """Construct one UKG and persist it as an immutable version."""
+        if self._ukg_repository is None:
+            raise RuntimeError("UKG repository is not configured")
+        construction_result = self.construct_ukg(request)
+        persistence_result = self._ukg_repository.save(construction_result.ukg)
+        return PersistedUkgResult(
+            construction_result=construction_result,
+            persistence_result=persistence_result,
+        )
+
+    def get_ukg(self, version_id: str) -> UkgGraph | None:
+        """Retrieve a persisted UKG version by its version ID."""
+        if self._ukg_repository is None:
+            raise RuntimeError("UKG repository is not configured")
+        return self._ukg_repository.get(version_id)
+
 
 __all__ = [
     "ANALYSIS_METHOD_VERSION",
     "AnalysisOrchestrator",
     "AnalysisWorkflowResult",
+    "PersistedUkgResult",
     "UkgConstructionResult",
     "V0_ANALYSIS_LIMITATION",
 ]

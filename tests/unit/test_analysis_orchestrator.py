@@ -26,12 +26,18 @@ from validation_service.application.analysis_orchestrator import (
     V0_ANALYSIS_LIMITATION,
     AnalysisOrchestrator,
     AnalysisWorkflowResult,
+    PersistedUkgResult,
     UkgConstructionResult,
 )
 from validation_service.application.errors import InvalidAnalysisRequest
 from validation_service.application.ports.analysis import (
     AnalyticalQueryError,
     ScenarioTestCorrespondenceQuery,
+)
+from validation_service.application.ports.persistence import (
+    UkgPersistenceError,
+    UkgPersistenceOutcome,
+    UkgPersistenceResult,
 )
 from validation_service.application.request import (
     AnalysisRequest,
@@ -511,6 +517,7 @@ def _full_orchestrator(
     analysis_method_version: str = ANALYSIS_METHOD_VERSION,
     structural_traceability=None,
     validation_assessment=None,
+    ukg_repository=None,
 ):
     events = [] if events is None else events
     query_port = _RecordingQueryPort(InMemoryQueryAdapter(), events)
@@ -533,6 +540,7 @@ def _full_orchestrator(
         validation_assessment=validation,
         run_id_generator=_FixedRunIdGenerator(run_ids, events),
         analysis_method_version=analysis_method_version,
+        ukg_repository=ukg_repository,
     )
 
 
@@ -728,3 +736,106 @@ def test_analyze_positive_sample_expected_result_contents() -> None:
 def test_analyze_without_analytical_dependencies_raises_explicit_error() -> None:
     with pytest.raises(RuntimeError, match="analytical dependencies"):
         _orchestrator().analyze(_request())
+
+
+class _FakeUkgRepository:
+    def __init__(
+        self,
+        *,
+        outcome: UkgPersistenceOutcome = UkgPersistenceOutcome.CREATED,
+        error: Exception | None = None,
+        stored: dict | None = None,
+    ):
+        self.outcome = outcome
+        self.error = error
+        self.stored = {} if stored is None else dict(stored)
+        self.saved: list[object] = []
+        self.get_calls: list[str] = []
+
+    def save(self, ukg) -> UkgPersistenceResult:
+        self.saved.append(ukg)
+        if self.error is not None:
+            raise self.error
+        self.stored[ukg.version.version_id] = ukg
+        return UkgPersistenceResult(
+            ukg_version=ukg.version,
+            outcome=self.outcome,
+        )
+
+    def get(self, version_id: str):
+        self.get_calls.append(version_id)
+        return self.stored.get(version_id)
+
+
+def test_construct_and_persist_ukg_uses_existing_construction_once() -> None:
+    events: list[str] = []
+    repository = _FakeUkgRepository()
+    orchestrator = _full_orchestrator(
+        events=events,
+        run_ids=("run-unused",),
+        ukg_repository=repository,
+    )
+
+    persisted = orchestrator.construct_and_persist_ukg(_request())
+
+    assert isinstance(persisted, PersistedUkgResult)
+    assert persisted.construction_result.ukg is persisted.ukg
+    assert persisted.persistence_result.ukg_version == persisted.ukg_version
+    assert persisted.persistence_result.outcome is UkgPersistenceOutcome.CREATED
+    assert len(repository.saved) == 1
+    assert repository.saved[0] is persisted.construction_result.ukg
+    assert events == ["source_build", "fixture_fingerprint", "integrate"]
+    assert persisted.ukg_version.state_key == EXPECTED_STATE_KEY
+
+
+def test_construct_and_persist_ukg_preserves_reused_outcome() -> None:
+    repository = _FakeUkgRepository(outcome=UkgPersistenceOutcome.REUSED)
+    orchestrator = _full_orchestrator(
+        run_ids=("run-unused",),
+        ukg_repository=repository,
+    )
+
+    persisted = orchestrator.construct_and_persist_ukg(_request())
+
+    assert persisted.persistence_result.outcome is UkgPersistenceOutcome.REUSED
+
+
+def test_get_ukg_delegates_to_repository() -> None:
+    request = _request()
+    source = _full_orchestrator(run_ids=("run-unused",)).construct_ukg(request)
+    repository = _FakeUkgRepository(
+        stored={source.ukg.version.version_id: source.ukg}
+    )
+    orchestrator = _full_orchestrator(
+        run_ids=("run-unused",),
+        ukg_repository=repository,
+    )
+
+    assert orchestrator.get_ukg(source.ukg.version.version_id) is source.ukg
+    assert orchestrator.get_ukg("missing-version") is None
+    assert repository.get_calls == [
+        source.ukg.version.version_id,
+        "missing-version",
+    ]
+
+
+def test_persistence_operations_require_repository() -> None:
+    orchestrator = _orchestrator()
+
+    with pytest.raises(RuntimeError, match="UKG repository"):
+        orchestrator.construct_and_persist_ukg(_request())
+    with pytest.raises(RuntimeError, match="UKG repository"):
+        orchestrator.get_ukg("ukg-1")
+
+
+def test_construct_and_persist_ukg_propagates_persistence_failure() -> None:
+    repository = _FakeUkgRepository(
+        error=UkgPersistenceError("synthetic persistence failure")
+    )
+    orchestrator = _full_orchestrator(
+        run_ids=("run-unused",),
+        ukg_repository=repository,
+    )
+
+    with pytest.raises(UkgPersistenceError, match="synthetic persistence failure"):
+        orchestrator.construct_and_persist_ukg(_request())

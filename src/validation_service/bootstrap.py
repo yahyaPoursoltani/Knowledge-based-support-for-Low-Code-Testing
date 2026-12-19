@@ -16,6 +16,7 @@ from validation_service.analysis.structural_traceability import (
 from validation_service.analysis.validation_assessment import ValidationAssessmentStage
 from validation_service.application.analysis_orchestrator import AnalysisOrchestrator
 from validation_service.application.analysis_run_ids import UuidAnalysisRunIdGenerator
+from validation_service.application.ports.persistence import UkgRepositoryPort
 from validation_service.infrastructure.parsers.bpmn_xml import ElementTreeBpmnParser
 from validation_service.infrastructure.parsers.gherkin import LineGherkinParser
 from validation_service.infrastructure.parsers.test_json import JsonTestCaseParser
@@ -26,11 +27,11 @@ if TYPE_CHECKING:
     from validation_service.infrastructure.neo4j.connection import Neo4jConnection
 
 
-def create_in_memory_application(
+def _build_application(
     *,
-    fixture_mappings: tuple[FixtureMappingSpec, ...] = (),
+    fixture_mappings: tuple[FixtureMappingSpec, ...],
+    ukg_repository: UkgRepositoryPort | None = None,
 ) -> AnalysisOrchestrator:
-    """Wire the concrete in-memory application workflow without Neo4j."""
     source_kg_builder = SourceKnowledgeGraphBuilder(
         bpmn_parser=ElementTreeBpmnParser(),
         gherkin_parser=LineGherkinParser(),
@@ -49,7 +50,41 @@ def create_in_memory_application(
         ),
         validation_assessment=ValidationAssessmentStage(),
         run_id_generator=UuidAnalysisRunIdGenerator(),
+        ukg_repository=ukg_repository,
     )
+
+
+def create_in_memory_application(
+    *,
+    fixture_mappings: tuple[FixtureMappingSpec, ...] = (),
+) -> AnalysisOrchestrator:
+    """Wire the concrete in-memory application workflow without Neo4j."""
+    return _build_application(fixture_mappings=fixture_mappings)
+
+
+def create_neo4j_application(
+    *,
+    connection: Neo4jConnection,
+    fixture_mappings: tuple[FixtureMappingSpec, ...] = (),
+) -> AnalysisOrchestrator:
+    """Wire the shared application with Neo4j-backed UKG persistence."""
+    from validation_service.infrastructure.neo4j.schema import initialize_ukg_schema
+    from validation_service.infrastructure.neo4j.ukg_repository import (
+        Neo4jUkgRepository,
+    )
+
+    initialize_ukg_schema(connection)
+    return _build_application(
+        fixture_mappings=fixture_mappings,
+        ukg_repository=Neo4jUkgRepository(connection),
+    )
+
+
+def initialize_neo4j_schema(connection: Neo4jConnection) -> None:
+    """Apply the idempotent Neo4j persistence schema explicitly."""
+    from validation_service.infrastructure.neo4j.schema import initialize_ukg_schema
+
+    initialize_ukg_schema(connection)
 
 
 def create_neo4j_settings() -> Neo4jSettings:
@@ -68,6 +103,8 @@ def create_neo4j_connection(settings: Neo4jSettings | None = None) -> Neo4jConne
 
 __all__ = [
     "create_in_memory_application",
+    "create_neo4j_application",
     "create_neo4j_connection",
     "create_neo4j_settings",
+    "initialize_neo4j_schema",
 ]

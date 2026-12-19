@@ -1,6 +1,6 @@
 # Vertical Slice V0 — Graph-Oriented Plan
 
-- **Status:** Approved implementation plan. Steps 1–2, Step 3A (in-memory fixture integration/UKG construction), Step 3B (shared application orchestration/ports), and Step 3C (in-memory structural analysis/AnalysisResult construction) are implemented. Steps 4–7 are not implemented.
+- **Status:** Approved implementation plan. Steps 1–2, Step 3A (in-memory fixture integration/UKG construction), Step 3B (shared application orchestration/ports), Step 3C (in-memory structural analysis/AnalysisResult construction), and Step 4A (UKG persistence/retrieval code and unit coverage) are implemented. Real Neo4j integration verification remains pending while Docker is unavailable; Step 4B, Step 4C, and Steps 5–7 are not implemented.
 - **Date:** 2026-12-01
 - **Authority:** ADR-0021, ADR-0022, ADR-0023, ADR-0005, ADR-0009, ADR-0017, ADR-0019, ADR-0012, ADR-0014
 - **Scope:** First executable graph-oriented vertical slice only. No final ontology, validation algorithm, or established validation relationship.
@@ -23,16 +23,16 @@ The UKG is constructed by integration and persisted; Cypher queries consume the 
 
 ## Planned implementation scope
 
-Steps 1–2 implement domain records, the Analysis Request contract, parse-free input verification, UKG content/state identity, and deterministic extraction into three source graph representations. Step 3A adds explicit service-side fixture integration and in-memory UKG construction. Step 3B adds shared application orchestration and application-owned construction ports; the demo delegates to that shared workflow. Step 3C adds the read-only in-memory analytical query adapter, accepted-stage pipeline, provisional structural findings/evidence candidates, and AnalysisResult construction. Steps 4–7 do **not** yet implement real Cypher execution, Neo4j graph persistence, CLI, or REST. The items below describe the complete planned slice; Steps 4–7 remain unimplemented.
+Steps 1–2 implement domain records, the Analysis Request contract, parse-free input verification, UKG content/state identity, and deterministic extraction into three source graph representations. Step 3A adds explicit service-side fixture integration and in-memory UKG construction. Step 3B adds shared application orchestration and application-owned construction ports; the demo delegates to that shared workflow. Step 3C adds the read-only in-memory analytical query adapter, accepted-stage pipeline, provisional structural findings/evidence candidates, and AnalysisResult construction. Step 4A adds immutable versioned UKG persistence/retrieval in actual connected Neo4j nodes/relationships, integrity verification, and a Browser-inspection demo; its real Neo4j verification is blocked/unexecuted in this environment. Step 4B real analytical Cypher, Step 4C Analysis Run/Result persistence, and Steps 5–7 (production CLI/bootstrap, REST, end-to-end verification) remain unimplemented. The items below describe the complete planned slice.
 
 1. One self-contained Analysis Request: BPMN XML, per-scenario Gherkin snippets, Test JSON, external identities/revisions, content hashes. **Implemented (Step 1).**
 2. Minimal deterministic extraction into three source graph representations with provenance. **Implemented (Step 2; see `docs/source-kg-extraction-v0.md`).**
 3. Explicit service-side fixture integration into a UKG version with `basis = explicit_fixture`. **Step 3A implemented in memory:** `analysis/knowledge_graph_integration.py` constructs `UkgGraph` from explicit fixture declarations and preserves source graphs/states; integration diagnostics and unmapped-artifact reporting are in place. **Step 3B implemented:** `application/analysis_orchestrator.py` coordinates Input Verification, source construction, UKG identity/version construction, and integration through application-owned Protocols; `scripts/demo_source_kg.py` invokes this shared workflow. **Step 3C implemented:** `AnalysisOrchestrator.analyze()` adds the read-only in-memory query/stage pipeline and `AnalysisResult`/`AnalysisWorkflowResult`; real Cypher/Neo4j persistence remains Step 4.
-4. Atomic persistence/retrieval of the UKG graph in the existing Neo4j.
+4. Atomic persistence/retrieval of the UKG graph in the existing Neo4j. **Step 4A implemented at code/unit level:** `UkgRepositoryPort`/`Neo4jUkgRepository` save/get version-local connected graph nodes/relationships atomically with domain digest verification and idempotent/conflict semantics; real Neo4j integration verification remains pending. Real analytical query execution remains Step 4B and Analysis Run/Result persistence remains Step 4C.
 5. One predefined, parameterized, read-only Cypher query across Scenario → Model → Test/Assertion.
-6. Query findings with source provenance; provisional evidence candidates. **Step 3C implemented in memory** via `InMemoryQueryAdapter` and Structural Traceability; real Cypher querying remains Step 4.
+6. Query findings with source provenance; provisional evidence candidates. **Step 3C implemented in memory** via `InMemoryQueryAdapter` and Structural Traceability; real Cypher querying remains Step 4B.
 7. Candidate Discovery (empty placeholder), Structural Traceability (query consumer), Validation Assessment (`not_assessed`). **Step 3C implemented in memory** with accepted stage order preserved.
-8. Immutable Analysis Result; retrieval by run ID; separate runs per request. **Step 3C implements in-memory `AnalysisResult` and independent run IDs; persistence/retrieval remains Step 4.**
+8. Immutable Analysis Result; retrieval by run ID; separate runs per request. **Step 3C implements in-memory `AnalysisResult` and independent run IDs; persistence/retrieval remains Step 4C.**
 9. Thin REST and CLI adapters over one application core.
 
 ## Deferred
@@ -189,7 +189,7 @@ external artifact identity/revision
 - UKG state key includes scope identity, target external process identity **and revision**, sorted artifact `{kind, id, revision, content_hash}`, and `ukg_construction_version` (extraction, graph schema placement, integration mappings). External runtime observations are not part of the current key (ADR-0023); the scope revision requires a new construction version and uses `ukg-state-key-v2`.
 - Same content + construction version may reuse a UKG; content or construction changes create a new UKG.
 - Query/analysis-method changes do not rebuild the UKG; results record `analysis_method_version` / query provenance.
-- Same external ID + revision with different content creates a distinct UKG state and a revision/content integrity diagnostic (ADR-0022). Step 3A preserves current content hashes and distinguishes states by key; the historical revision/content integrity diagnostic remains a future obligation when artifact-state history lookup exists.
+- Same external ID + revision with different content creates a distinct UKG state and a revision/content integrity diagnostic (ADR-0022). Step 3A preserves current content hashes and distinguishes states by key. Step 4A keeps historical versions immutable and detects corruption through a complete-domain digest; the focused historical artifact revision/content diagnostic remains deferred because accepted contracts do not define artifact identity namespace/scope metadata (`ArtifactIdentity` is kind/id/revision only; no scope/source-system is stored in `UkgGraph`). Implement only after an explicit identity namespace decision.
 
 ## Integration fixture rules
 
@@ -240,14 +240,27 @@ external artifact identity/revision
 - `scripts/demo_source_kg.py` invokes `application.analyze(request)` once, preserves source KG/UKG output sections, and adds analysis run/method, candidate discovery, query findings, structural traceability, evidence candidates, validation assessment, and analysis result summary sections. It remains Neo4j-free.
 - Step 4 remains responsible for real Cypher/Neo4j query adapter, persistence of UKG versions and Analysis Run/Result lifecycle, failure persistence, artifact history, and ADR-0022 revision/content integrity diagnostics. ADR-0021 query ownership remains preserved; the Stage 3C empty Candidate Discovery placeholder follows accepted documentation.
 
+## Step 4A implementation notes
+
+- `application/ports/persistence.py` defines `UkgRepositoryPort.save/get`, `UkgPersistenceOutcome` (`created`/`reused`), `UkgPersistenceResult`, and `UkgPersistenceError`; application code imports no Neo4j driver/Cypher types.
+- `infrastructure/neo4j/ukg_repository.py` persists actual connected `:UkgVersion`/source/integration nodes and version-local relationships, not a UKG snapshot. `schema.py` initializes idempotent Community-compatible constraints/indexes once at `create_neo4j_application()` composition (or explicit schema helper).
+- Physical node/relationship keys are deterministic SHA-256 values local to `version_id`; all nodes/relationships carry `version_id`; no internal Neo4j IDs are domain identities.
+- All writes for one save occur in one `execute_write` transaction; retrieval uses one read transaction. Equal existing content returns `REUSED`; conflicting content/state key raises; concurrency/constraint failure rolls back and recovery uses a fresh transaction with exact graph-equivalence verification. No repository update/delete exists.
+- `:UkgVersion` carries infrastructure-only `domain_digest = compute_ukg_domain_digest(ukg)` (canonical SHA-256 over all domain fields, order, provenance, and diagnostics; excluding physical keys/DB metadata). Retrieval reconstructs the actual graph, validates consistency, recomputes the digest, and rejects corruption/incompleteness; missing version returns `None`.
+- `AnalysisOrchestrator.construct_and_persist_ukg(request)` returns `PersistedUkgResult` (construction result + persistence result); `get_ukg(version_id)` retrieves through the port. Existing in-memory `construct_ukg()`/`analyze()` behavior is preserved. `create_in_memory_application()` remains Neo4j-driver-free; `create_neo4j_application()` wires the persisted path.
+- `scripts/demo_source_kg.py --neo4j` constructs/persists/retrieves/round-trip-verifies and prints Browser URL, version parameters, read-only queries, and counts. Default demo remains Neo4j-free. Physical schema, Browser queries, test isolation, debugging checkpoints, and limitations are documented in `docs/neo4j-ukg-persistence-v0.md`.
+- The positive sample creates 18 nodes / 27 relationships; all artifact states (including unmapped) are preserved. No `VALIDATES` relationship or scientific validity claim is introduced.
+- ADR-0022 historical same-ID+revision/different-content diagnostic is deferred pending an explicit artifact identity namespace/scope decision; `UkgPersistenceResult.diagnostics` is reserved and currently empty. Don't invent global external-ID uniqueness.
+- Verification: 151 unit tests pass, Ruff passes; 8 real Neo4j integration tests were skipped because Docker daemon is unavailable and process credentials were not exported. Real persistence demo/DB acceptance remains pending; do not claim it without successful integration execution.
+
 ## Module responsibilities
 
 - `domain/`: artifact/provenance records; source graph and UKG records; shared construction-result records (`construction.py`); query findings; analysis records including `StructuralTraceabilityResult`.
-- `application/`: input verification, state key/IDs, `AnalysisOrchestrator` (`construct_ukg`/`analyze`)/`AnalysisWorkflowResult`/`UkgConstructionResult`, `UuidAnalysisRunIdGenerator`, and application-owned ports (`ports/construction.py`, `ports/analysis.py`). Future repositories remain deferred.
+- `application/`: input verification, state key/IDs, `AnalysisOrchestrator` (`construct_ukg`/`analyze`/`construct_and_persist_ukg`/`get_ukg`)/`AnalysisWorkflowResult`/`UkgConstructionResult`/`PersistedUkgResult`, `UuidAnalysisRunIdGenerator`, and application-owned ports (`ports/construction.py`, `ports/analysis.py`, `ports/persistence.py`). Analysis Run/Result repository port remains deferred to Step 4C.
 - `ingestion/`: parser contracts and source knowledge graph construction (re-exports `SourceKnowledgeGraphBuildResult` from `domain/construction.py`).
 - `analysis/`: explicit fixture integration (`knowledge_graph_integration.py`, `fixtures/loan_approval.py`), read-only in-memory query (`in_memory_query.py`), empty candidate discovery (`candidate_discovery.py`), structural traceability with provisional evidence (`structural_traceability.py`), and not-assessed validation (`validation_assessment.py`).
-- `infrastructure/`: BPMN/Gherkin/Test parsers; atomic Neo4j graph/run/result adapters; real Cypher adapter; constraints.
-- `api/`, `cli/`: thin inbound adapters; `bootstrap.py`: composition/lifecycle, including generic in-memory application factory with query/stages/run-ID generator and lazy Neo4j helpers.
+- `infrastructure/`: BPMN/Gherkin/Test parsers; Step 4A atomic Neo4j UKG repository/schema/serialization; real Cypher analytical adapter and run/result adapters remain Steps 4B/4C.
+- `api/`, `cli/`: thin inbound adapters; `bootstrap.py`: composition/lifecycle, including in-memory and Neo4j application factories with query/stages/run-ID generator and lazy Neo4j helpers.
 
 Dependency direction remains `domain <- application/ingestion <- analysis/infrastructure <- bootstrap <- REST/CLI`. Application imports only domain (not ingestion/analysis/infrastructure). Analysis must not import ingestion or outer/infrastructure layers; analysis implementations may import application-owned ports. Core does not import Neo4j, Cypher, FastAPI, or parsers.
 
@@ -255,8 +268,8 @@ Dependency direction remains `domain <- application/ingestion <- analysis/infras
 
 1. Domain graph/artifact/analysis records; input verification; state key including content hash + construction version. Unit tests only. **Step 1: implemented.**
 2. Deterministic parsers → three source graphs + artifact processing records/diagnostics. Unit tests. **Step 2: implemented; no integration/UKG/query.**
-3. Fixture integration → UKG graph; fake query/stages; orchestrator, evidence candidates, stage order, no scientific claims. Unit tests. **Step 3A implemented (in-memory fixture integration/UKG construction). Step 3B implemented (shared application orchestration and construction ports). Step 3C implemented in memory (read-only structural query/stages, provisional evidence candidates, AnalysisResult; Candidate Discovery empty placeholder; no real Cypher/Neo4j persistence).**
-4. Neo4j graph/query/run-result adapters with transactions/constraints/version isolation. Integration tests.
+3. Fixture integration → UKG graph; fake query/stages; orchestrator, evidence candidates, stage order, no scientific claims. Unit tests. **Step 3A implemented (in-memory fixture integration/UKG construction). Step 3B implemented (shared application orchestration and construction ports). Step 3C implemented in memory (read-only structural query/stages, provisional evidence candidates, AnalysisResult; Candidate Discovery empty placeholder). Step 4A adds immutable versioned UKG persistence/retrieval in Neo4j; real analytical Cypher and Analysis Run/Result persistence remain Steps 4B/4C.**
+4. Neo4j graph/query/run-result adapters with transactions/constraints/version isolation. Integration tests. **Step 4A implemented at code/unit level:** UKG persistence/retrieval repository, schema constraints/indexes, version-local nodes/relationships, digest integrity, atomic/idempotent save, and demo mode; real Neo4j integration tests exist but remain unexecuted while Docker is unavailable. Step 4B real analytical Cypher and Step 4C Analysis Run/Result persistence remain pending.
 5. Bootstrap, CLI, sample positive/negative requests.
 6. REST API, `__main__` entrypoint, PyCharm/run.bat conflict guard.
 7. End-to-end positive/negative query tests, docs, Ruff.
