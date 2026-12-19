@@ -349,12 +349,9 @@ def test_rollback_after_constraint_failure(
         with pytest.raises(UkgPersistenceError):
             repository.save(ukg)
         assert repository.get(version_id) is None
+        assert _physical_counts(connection, version_id) == (1, 0)
     finally:
-        with connection.connect().session() as session:
-            session.run(
-                "MATCH (n {version_id: $version_id}) DETACH DELETE n",
-                version_id=version_id,
-            ).consume()
+        _cleanup(connection, version_id)
 
 
 def test_concurrent_persistence_creates_and_reuses_without_duplicates(

@@ -1,6 +1,6 @@
 # Knowledge-Based Validation Service for Behavioral Requirements and Model-Based Tests
 
-Implementation prototype of a PhD thesis. This repository holds the thesis research documentation, the planned implementation of the **Knowledge-Based Validation Service**, and the empirical evaluation material. Steps 1–3C and Step 4A UKG persistence/retrieval (code/unit level; real Neo4j verification pending when Docker is available) are implemented. Step 4B real analytical Cypher, Step 4C Analysis Run/Result persistence, production CLI, and REST are not yet implemented. External runtime observations are out of current scope (ADR-0023).
+Implementation prototype of a PhD thesis. This repository holds the thesis research documentation, the planned implementation of the **Knowledge-Based Validation Service**, and the empirical evaluation material. Steps 1–3C and Step 4A UKG persistence/retrieval are implemented and accepted for the V0 vertical slice, subject to the documented ADR-0022 deferral; automated Neo4j integration tests passed and researcher-confirmed manual Browser verification was completed. Step 4B real analytical Cypher, Step 4C Analysis Run/Result persistence, production CLI, and REST are not yet implemented. External runtime observations are out of current scope (ADR-0023).
 
 ## Research problem
 
@@ -360,8 +360,8 @@ Communication between the thesis service and the external subsystem occurs throu
 | Path | Purpose |
 | --- | --- |
 | `CONTEXT.md` | Project context and established terminology |
-| `docs/vertical-slice-v0.md` | Graph-oriented vertical-slice plan; Steps 1–3C and Step 4A implemented; Steps 4B/4C and 5–7 not implemented |
-| `docs/neo4j-ukg-persistence-v0.md` | Step 4A physical schema, repository contracts, integrity digest, Browser inspection queries, and test isolation |
+| `docs/vertical-slice-v0.md` | Graph-oriented vertical-slice plan; Steps 1–3C and Step 4A implemented and accepted (subject to ADR-0022 deferral); Steps 4B/4C and 5–7 not implemented |
+| `docs/neo4j-ukg-persistence-v0.md` | Step 4A physical schema, repository contracts, integrity digest, Browser inspection queries, test isolation, automated verification, and researcher-confirmed acceptance |
 | `docs/source-kg-extraction-v0.md` | Step 2 supported BPMN/Gherkin/Test subsets, identity conventions, diagnostics |
 | `docs/project-state-handoff.md` | Durable implementation/context handoff for future sessions |
 | `docs/prototype-architecture-baseline.md` | Accepted prototype architecture for the first implementation slice |
@@ -419,11 +419,13 @@ Restart the local stack and verify connectivity (stop first if already running):
 
 There is no application entrypoint yet; `run.bat` starts the service stack and
 reports that fact. Steps 1–3C and Step 4A UKG persistence/retrieval are
-implemented at code/unit level, but real analytical Cypher, Analysis
+implemented; Step 4A is accepted for V0 after passing Neo4j integration tests
+and researcher-confirmed Browser verification. Real analytical Cypher, Analysis
 Run/Result persistence, production CLI, REST, and end-to-end verification are
-not; see `docs/vertical-slice-v0.md`, `docs/source-kg-extraction-v0.md`, and
-`docs/neo4j-ukg-persistence-v0.md`. Once `validation_service/__main__.py` exists,
-the same script starts the application after the services are healthy.
+not yet implemented; see `docs/vertical-slice-v0.md`,
+`docs/source-kg-extraction-v0.md`, and `docs/neo4j-ukg-persistence-v0.md`.
+Once `validation_service/__main__.py` exists, the same script starts the
+application after the services are healthy.
 
 Neo4j persistence demo (requires local Neo4j and exported `NEO4J_*` settings):
 

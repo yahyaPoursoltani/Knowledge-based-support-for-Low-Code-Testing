@@ -1,6 +1,6 @@
 # Source Knowledge Graph Extraction — V0
 
-- **Status:** Step 2 implemented. Step 3A extends the demo with in-memory fixture integration/UKG construction, Step 3B moves processing into shared application orchestration, Step 3C adds the in-memory structural analysis pipeline/AnalysisResult, and Step 4A adds immutable versioned UKG persistence/retrieval in Neo4j (code/unit level; real Neo4j verification pending). Step 4B, Step 4C, and Steps 5–7 are not implemented.
+- **Status:** Step 2 implemented. Step 3A extends the demo with in-memory fixture integration/UKG construction, Step 3B moves processing into shared application orchestration, Step 3C adds the in-memory structural analysis pipeline/AnalysisResult, and Step 4A adds immutable versioned UKG persistence/retrieval in Neo4j (implemented and accepted for V0 after passing Neo4j integration tests and researcher-confirmed Browser acceptance, subject to the documented ADR-0022 deferral). Step 4B, Step 4C, and Steps 5–7 are not implemented.
 - **Date:** 2026-12-01
 - **Scope:** Deterministic structural extraction from BPMN XML, per-scenario Gherkin snippets, and Test JSON.
 - **Authority:** ADR-0006, ADR-0009, ADR-0013, ADR-0016, ADR-0018, ADR-0021, ADR-0022, ADR-0023; `docs/vertical-slice-v0.md`.
@@ -179,7 +179,7 @@ Neo4j and exported `NEO4J_*` settings (see `docs/neo4j-ukg-persistence-v0.md`).
 ## Known limitations
 
 - Step 2 does not construct a UKG; Step 3A constructs an in-memory UKG from explicit fixtures only.
-- Step 3B shares orchestration across adapters through application-owned ports; Step 3C provides a limited in-memory structural query/stage pipeline; Step 4A persists/retrieves immutable versioned UKGs in Neo4j (real integration verification pending). No real analytical Cypher adapter, Analysis Run/Result persistence, Candidate Discovery algorithm, requirements validation, CLI, or REST exists yet.
+- Step 3B shares orchestration across adapters through application-owned ports; Step 3C provides a limited in-memory structural query/stage pipeline; Step 4A persists/retrieves immutable versioned UKGs in Neo4j (verified by 8 passing Neo4j integration tests and researcher-confirmed Browser acceptance). No real analytical Cypher adapter, Analysis Run/Result persistence, Candidate Discovery algorithm, requirements validation, CLI, or REST exists yet.
 - Scenario Outline, Background, and nested BPMN subprocess extraction are deferred.
 - Test JSON format is temporary.
 - External test execution/runtime observations are deferred (ADR-0023).

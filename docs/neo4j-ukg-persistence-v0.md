@@ -1,7 +1,7 @@
 # Neo4j UKG Persistence — V0 (Step 4A)
 
 - **Scope:** Persist an already constructed, immutable, versioned `UkgGraph` in the existing local Neo4j instance, retrieve it as domain records, verify integrity, and inspect it manually in Neo4j Browser.
-- **Status:** Step 4A implementation complete; real Neo4j integration/demo verification is pending/blocked when Docker or exported credentials are unavailable. Step 4B (real analytical Cypher adapter) and Step 4C (Analysis Run/Result persistence) remain unimplemented.
+- **Status:** Step 4A accepted for the V0 vertical slice, subject to the explicitly documented ADR-0022 historical artifact diagnostic deferral. Implementation, automated Neo4j integration verification, and researcher-confirmed manual visual acceptance in Neo4j Browser are complete. Step 4B (real analytical Cypher adapter) and Step 4C (Analysis Run/Result persistence) remain unimplemented.
 - **Related:** ADR-0017, ADR-0021, ADR-0022, ADR-0023, `docs/vertical-slice-v0.md`, `docs/prototype-architecture-baseline.md`.
 
 ## Boundaries
@@ -302,10 +302,13 @@ RETURN a, r, b;
 
 All queries are read-only and use the exact versions printed by `--neo4j`.
 
-## Expected positive sample graph
+## Observed demonstration graph (V0 sample)
+
+The following counts were confirmed automatically by read-only database audit and independently by researcher visual inspection in Neo4j Browser:
 
 - 18 nodes: `UkgVersion` 1, `ProcessModel` 1, `ModelElement` 4, `Scenario` 1, `ScenarioStep` 4, `TestCase` 1, `TestStep` 2, `Assertion` 1, `Artifact` 3.
 - 27 relationships: `HAS_MODEL` 1, `HAS_SCENARIO` 1, `HAS_TEST` 1, `HAS_ARTIFACT` 3, `HAS_ELEMENT` 4, `HAS_STEP` 6 (4 Scenario + 2 Test), `HAS_ASSERTION` 1, `FLOWS_TO` 3, `EXPRESSES` 2, `EXERCISES` 1, `CHECKS` 1, `REPRESENTS_PROCESS` 1, `REPRESENTS_SCENARIO` 1, `REPRESENTS_TEST` 1.
+- Database-wide counts also remained 18 nodes and 27 relationships after repeated execution, with 0 cross-version relationships.
 - Existing domain identity unchanged: `ukg-e86f29f8a93ec55b144ee09aae0d085e94fd9b637695723609c7e66228fd9731`; state key `e86f29f8a93ec55b144ee09aae0d085e94fd9b637695723609c7e66228fd9731`; fixture fingerprint `fe5f7b45647b4a5b195d338c33d18799860ec1e6dca626e7d266ee86fed371f3`.
 - No `VALIDATES` relationships or scientific validation claims.
 
@@ -318,19 +321,46 @@ MATCH (n {version_id: $test_version_id})
 DETACH DELETE n;
 ```
 
-They never delete the demonstration `UkgVersion`, unrelated versions/relationships, or use unscoped `MATCH (n) DETACH DELETE n`. Cleanup targets only exact test-owned version IDs; test order is not assumed. No test database/container is required by default; current Community setup uses one local instance.
+They never delete the demonstration `UkgVersion`, unrelated versions/relationships, or use unscoped `MATCH (n) DETACH DELETE n`. Cleanup targets only exact test-owned version IDs; test order is not assumed. `_cleanup` explicitly rejects the demonstration version ID, and all test cleanup now routes through that guard. Rollback verification additionally asserts that a failed save leaves only the pre-seeded conflicting node and no partial UKG nodes/relationships. No test database/container is required by default; current Community setup uses one local instance.
 
 ## Verification status
 
-- Unit tests: `151 passed, 8 deselected` (all existing 139 plus Step 4A unit tests).
-- Ruff: all checks passed.
-- Architecture-boundary tests: passed.
-- Real Neo4j integration tests: **not executed successfully** in this environment; Docker daemon is unavailable (`//./pipe/dockerDesktopLinuxEngine` missing) and the process environment did not export `NEO4J_PASSWORD` during verification. Integration suite reported 8 skipped; this is **incomplete database acceptance**, not successful persistence verification.
-- Persistence-enabled demo was attempted without exported credentials and failed explicitly with `ConfigurationError`; Neo4j-backed demo/Browser persistence is pending Docker availability.
+### Automated verification (OpenCode, 2026-12-19)
+
+- Environment: Docker `29.7.2`; `kbvs-prototype-neo4j-1` (`neo4j:2026.05-community`) running and healthy on ports `7474`/`7687`.
+- Environment loading: existing ignored `.env` loaded into the test PowerShell process without printing values (see the verified loader snippet above; `run.bat` does not export into a parent shell/PyCharm process).
+- Neo4j integration tests: **8 passed, 151 deselected** (`pytest -m integration -v -rs`, exit code 0):
+  - `test_neo4j_connectivity`
+  - `test_schema_initialization_is_idempotent`
+  - `test_persist_retrieve_and_round_trip_positive_ukg`
+  - `test_versions_are_isolated_and_historical_graph_remains_immutable`
+  - `test_missing_version_and_conflicting_content`
+  - `test_corruption_detection_after_step_or_mapping_deletion`
+  - `test_rollback_after_constraint_failure`
+  - `test_concurrent_persistence_creates_and_reuses_without_duplicates`
+- Unit/architecture tests: `151 passed, 8 deselected`; Ruff: `All checks passed!`.
+- In-memory demo: exit code 0; existing in-memory output/identity preserved.
+- Persistence-enabled demo: exit code 0; repeated runs returned `outcome=reused`, `integrity_diagnostics=()`, `retrieved_graph_equals_constructed=True`, with 4 model elements, 3 flows, 1 scenario, 4 scenario steps, 1 test case, 2 test steps, 1 assertion, 3 artifact states, and 4 mappings.
+- Demonstration UKG remained retrievable and unchanged before/after integration tests and repeated demos: identity `ukg-e86f29f8a93ec55b144ee09aae0d085e94fd9b637695723609c7e66228fd9731`; database-wide counts 18 nodes / 27 relationships; 0 cross-version relationships.
+
+### Researcher-confirmed manual acceptance (PyCharm + Neo4j Browser)
+
+- Researcher reported Docker Desktop/Neo4j running, Browser reachable at `http://localhost:7474/browser/`, Bolt at `localhost:7687`, authentication successful, and PyCharm loading the existing `.env`.
+- First `--neo4j` execution: persistence succeeded with `outcome=created`; round-trip equality was `True`; researcher visually inspected the persisted graph in Neo4j Browser.
+- Second identical execution: `outcome=reused`, `integrity_diagnostics=()`, `retrieved_graph_equals_constructed=True`, all retrieved counts matched the sample, exit code 0.
+- Neo4j Browser visual inspection confirmed 18 nodes / 27 relationships including 1 `UkgVersion`, 3 `Artifact`, 1 `ProcessModel`, 4 `ModelElement`, 1 `Scenario`, 4 `ScenarioStep`, 1 `TestCase`, 2 `TestStep`, 1 `Assertion`, 2 `EXPRESSES`, 1 `EXERCISES`, 1 `CHECKS`, and 3 `FLOWS_TO`; counts remained unchanged after repeated execution and Browser panel refresh.
+- These are researcher-confirmed manual acceptance observations, separately corroborated by the automated checks above; they are not presented as automated tests run by the researcher.
+
+### Neo4j notification investigation
+
+- The previously observed warnings (`UnknownPropertyKeyWarning` for `construction_version`, `schema_version`, and `domain_digest`) were investigated without modifying/deleting the demonstration graph.
+- Root cause: `_read_ukg_tx` is called at the start of the first save to check whether the version already exists. On an initially empty database, its `RETURN v.construction_version, v.schema_version, v.domain_digest` references property keys that have not yet been used anywhere; Neo4j emits compile-time `Neo.ClientNotification.Statement.UnknownPropertyKeyWarning` notifications ("property key is not in the database").
+- This was confirmed read-only against the running database by running `EXPLAIN` on an equivalent query with a nonexistent property key: the same notification code/title/description was returned without executing or mutating anything. Once the first `UkgVersion` is created, those keys exist and later executions do not require the initial-introduction warning.
+- Conclusion: harmless first-introduction database notification, not a persistence/integrity defect. Notifications were not suppressed. No graph deletion/recreation was performed to reproduce it.
 
 ## Deferred
 
+- **Outstanding architectural decision (ADR-0022):** historical artifact revision/content integrity diagnostic remains deferred pending an explicit artifact identity namespace/scope decision; absence of persistence diagnostics must not be read as establishing historical artifact consistency. Do not resolve by inventing global/scope-local identity policy.
 - Step 4B: real read-only analytical Cypher query adapter and parity with in-memory query semantics, query-finding verification follow-ups.
 - Step 4C: Analysis Run/Result persistence, run history, failure persistence, retrieval by run ID.
-- Historical artifact revision/content integrity diagnostic pending artifact identity namespace/scope decision.
 - Production bootstrap/CLI/REST, final ontology, scientific validation algorithms, automatic integration, runtime observations, and actual test execution.
