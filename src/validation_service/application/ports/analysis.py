@@ -36,10 +36,11 @@ class AnalyticalQueryError(RuntimeError):
 class ReadOnlyAnalyticalQueryPort(Protocol):
     """Application-owned read-only analytical query boundary.
 
-    Step 3C passes the immutable ``UkgGraph`` snapshot as read-only execution
-    context. A future Neo4j/Cypher adapter can implement the same signature and
-    anchor its query using ``query.ukg_version_id``; the snapshot is not a
-    database dependency and does not require application-layer Neo4j imports.
+    The in-memory adapter uses the immutable ``UkgGraph`` snapshot as read-only
+    execution context. A persisted Neo4j/Cypher adapter implements the same
+    signature, anchors its read-only query using ``query.ukg_version_id``, and
+    must not perform structural matching over the snapshot; the snapshot is not
+    a database dependency and does not require application-layer Neo4j imports.
     """
 
     def execute(

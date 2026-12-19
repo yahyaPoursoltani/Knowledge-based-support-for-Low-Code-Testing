@@ -1,8 +1,8 @@
 # Neo4j UKG Persistence — V0 (Step 4A)
 
 - **Scope:** Persist an already constructed, immutable, versioned `UkgGraph` in the existing local Neo4j instance, retrieve it as domain records, verify integrity, and inspect it manually in Neo4j Browser.
-- **Status:** Step 4A accepted for the V0 vertical slice, subject to the explicitly documented ADR-0022 historical artifact diagnostic deferral. Implementation, automated Neo4j integration verification, and researcher-confirmed manual visual acceptance in Neo4j Browser are complete. Step 4B (real analytical Cypher adapter) and Step 4C (Analysis Run/Result persistence) remain unimplemented.
-- **Related:** ADR-0017, ADR-0021, ADR-0022, ADR-0023, `docs/vertical-slice-v0.md`, `docs/prototype-architecture-baseline.md`.
+- **Status:** Step 4A accepted for the V0 vertical slice, subject to the explicitly documented ADR-0022 historical artifact diagnostic deferral. Implementation, automated Neo4j integration verification, and researcher-confirmed manual visual acceptance in Neo4j Browser are complete. Step 4B real analytical Cypher is now implemented and automatically verified in `docs/neo4j-analytical-query-v0.md` (researcher manual acceptance pending). Step 4C (Analysis Run/Result persistence) remains unimplemented.
+- **Related:** ADR-0017, ADR-0021, ADR-0022, ADR-0023, `docs/vertical-slice-v0.md`, `docs/prototype-architecture-baseline.md`, `docs/neo4j-analytical-query-v0.md`.
 
 ## Boundaries
 
@@ -123,7 +123,7 @@ Physical-only metadata (`version_local_key`, `version_id` duplication, relations
 - Integration mappings store all provenance records in canonical `provenance_json`.
 - Artifact states are version-local `:Artifact` nodes; full `Diagnostic` records are stored in `diagnostics_json` and status/process/hash fields are preserved.
 - Diagnostic-only/unrepresented artifacts remain present; no artifact is dropped because it was not mapped.
-- Browser can inspect all properties per node/relationship; future Step 4B Cypher can read mapping basis/provenance and artifact provenance.
+- Browser can inspect all properties per node/relationship; Step 4B `Neo4jQueryAdapter` reads mapping basis/provenance and artifact provenance through read-only Cypher (see `docs/neo4j-analytical-query-v0.md`).
 
 ## Historical artifact revision/content integrity policy
 
@@ -361,6 +361,6 @@ They never delete the demonstration `UkgVersion`, unrelated versions/relationshi
 ## Deferred
 
 - **Outstanding architectural decision (ADR-0022):** historical artifact revision/content integrity diagnostic remains deferred pending an explicit artifact identity namespace/scope decision; absence of persistence diagnostics must not be read as establishing historical artifact consistency. Do not resolve by inventing global/scope-local identity policy.
-- Step 4B: real read-only analytical Cypher query adapter and parity with in-memory query semantics, query-finding verification follow-ups.
-- Step 4C: Analysis Run/Result persistence, run history, failure persistence, retrieval by run ID.
+- Step 4B (now implemented/auto-verified in `docs/neo4j-analytical-query-v0.md`; researcher manual acceptance pending): real read-only analytical Cypher query adapter and parity with in-memory query semantics.
+- Step 4C: Analysis Run/Result persistence, run history, failure persistence, retrieval by run ID; backend provenance in durable records remains an open consideration.
 - Production bootstrap/CLI/REST, final ontology, scientific validation algorithms, automatic integration, runtime observations, and actual test execution.

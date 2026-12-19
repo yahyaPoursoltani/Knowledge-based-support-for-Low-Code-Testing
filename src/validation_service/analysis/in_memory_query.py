@@ -7,9 +7,6 @@ the UKG, persist data, or perform scientific validation.
 
 from __future__ import annotations
 
-import hashlib
-import json
-
 from validation_service.application.ports.analysis import (
     SCENARIO_TEST_CORRESPONDENCE_QUERY_NAME,
     SCENARIO_TEST_CORRESPONDENCE_QUERY_VERSION,
@@ -17,8 +14,15 @@ from validation_service.application.ports.analysis import (
     AnalyticalQueryError,
     ScenarioTestCorrespondenceQuery,
 )
+from validation_service.application.query_semantics import (
+    ACTIVITY_MODEL_ELEMENT_TYPES,
+    OUTCOME_MODEL_ELEMENT_TYPES,
+    query_finding_id,
+    query_finding_sort_key,
+    unique_in_order,
+    unique_sorted_provenance,
+)
 from validation_service.domain.analysis import QueryFinding
-from validation_service.domain.artifacts import Provenance
 from validation_service.domain.graph import (
     Assertion,
     IntegrationMapping,
@@ -31,101 +35,6 @@ from validation_service.domain.graph import (
     TestStep,
     UkgGraph,
 )
-
-# Explicit V0 type qualification based on the existing supported BPMN subset.
-ACTIVITY_MODEL_ELEMENT_TYPES = frozenset(
-    {
-        "task",
-        "userTask",
-        "serviceTask",
-        "scriptTask",
-        "businessRuleTask",
-        "manualTask",
-        "sendTask",
-        "receiveTask",
-        "callActivity",
-        "subProcess",
-        "transaction",
-    }
-)
-OUTCOME_MODEL_ELEMENT_TYPES = frozenset(
-    {
-        "endEvent",
-        "intermediateThrowEvent",
-    }
-)
-
-
-def _provenance_key(provenance: Provenance) -> tuple[str, str, str, str, str, str]:
-    artifact = provenance.artifact
-    return (
-        artifact.kind.value,
-        artifact.artifact_id,
-        artifact.revision,
-        provenance.content_hash,
-        provenance.external_process_id or "",
-        provenance.bpmn_internal_process_id or "",
-    )
-
-
-def _unique_sorted_provenance(
-    provenances: list[Provenance] | tuple[Provenance, ...],
-) -> tuple[Provenance, ...]:
-    return tuple(sorted(set(provenances), key=_provenance_key))
-
-
-def _finding_id(
-    *,
-    query: ScenarioTestCorrespondenceQuery,
-    scenario: Scenario,
-    test_case: TestCase,
-    scenario_step_ids: tuple[str, ...],
-    model_element_ids: tuple[str, ...],
-    test_step_ids: tuple[str, ...],
-    assertion_ids: tuple[str, ...],
-    mapping_ids: tuple[str, ...],
-) -> str:
-    payload = {
-        "query_name": query.query_name,
-        "query_version": query.query_version,
-        "ukg_version_id": query.ukg_version_id,
-        "basis": query.basis,
-        "scenario_id": scenario.scenario_id,
-        "scenario_revision": scenario.revision,
-        "test_id": test_case.test_id,
-        "test_revision": test_case.revision,
-        "scenario_step_ids": list(scenario_step_ids),
-        "model_element_ids": list(model_element_ids),
-        "test_step_ids": list(test_step_ids),
-        "assertion_ids": list(assertion_ids),
-        "mapping_ids": list(mapping_ids),
-    }
-    canonical = json.dumps(
-        payload,
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
-    )
-    return f"qf-{hashlib.sha256(canonical.encode('utf-8')).hexdigest()}"
-
-
-def _unique_in_order(values: list[str]) -> tuple[str, ...]:
-    return tuple(dict.fromkeys(values))
-
-
-def _finding_sort_key(finding: QueryFinding) -> tuple[object, ...]:
-    return (
-        finding.scenario_id,
-        finding.scenario_revision,
-        finding.test_id,
-        finding.test_revision,
-        finding.scenario_step_ids,
-        finding.model_element_ids,
-        finding.test_step_ids,
-        finding.assertion_ids,
-        finding.mapping_ids,
-        finding.finding_id,
-    )
 
 
 class InMemoryQueryAdapter:
@@ -322,7 +231,7 @@ class InMemoryQueryAdapter:
                                     }
                                 )
                             )
-                            provenance = _unique_sorted_provenance(
+                            provenance = unique_sorted_provenance(
                                 (
                                     *when_mapping.provenance,
                                     *exercise_mapping.provenance,
@@ -338,7 +247,7 @@ class InMemoryQueryAdapter:
                                     ),
                                 )
                             )
-                            scenario_step_ids = _unique_in_order(
+                            scenario_step_ids = unique_in_order(
                                 [
                                     when_step.step_id,
                                     *(
@@ -348,7 +257,7 @@ class InMemoryQueryAdapter:
                                     ),
                                 ]
                             )
-                            model_element_ids = _unique_in_order(
+                            model_element_ids = unique_in_order(
                                 [
                                     activity.element_id,
                                     *(
@@ -364,10 +273,12 @@ class InMemoryQueryAdapter:
                                 if assertion is not None
                                 else ()
                             )
-                            finding_id = _finding_id(
+                            finding_id = query_finding_id(
                                 query=query,
-                                scenario=scenario,
-                                test_case=test_case,
+                                scenario_id=scenario.scenario_id,
+                                scenario_revision=scenario.revision,
+                                test_id=test_case.test_id,
+                                test_revision=test_case.revision,
                                 scenario_step_ids=scenario_step_ids,
                                 model_element_ids=model_element_ids,
                                 test_step_ids=test_step_ids,
@@ -395,7 +306,7 @@ class InMemoryQueryAdapter:
                                 ),
                             )
 
-        return tuple(sorted(findings_by_id.values(), key=_finding_sort_key))
+        return tuple(sorted(findings_by_id.values(), key=query_finding_sort_key))
 
     @staticmethod
     def _index_model_elements(ukg: UkgGraph) -> dict[str, ModelElement]:

@@ -1,4 +1,4 @@
-﻿r"""Step 2/3A/3B/3C/4A demo: in-memory workflow and optional Neo4j persistence.
+﻿r"""Step 2/3A/3B/3C/4A/4B demo: in-memory, Neo4j persistence, and analysis modes.
 
 Run the in-memory demonstration without Neo4j:
 
@@ -7,10 +7,15 @@ Run the in-memory demonstration without Neo4j:
 Run the persistence-enabled demonstration (requires local Neo4j settings):
 
     .\.venv\Scripts\python.exe scripts\demo_source_kg.py --neo4j
+
+Run real read-only analytical Cypher against the persisted UKG (requires Neo4j):
+
+    .\.venv\Scripts\python.exe scripts\demo_source_kg.py --neo4j --analyze
 """
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -19,6 +24,7 @@ from validation_service.analysis.fixtures.loan_approval import (
 )
 from validation_service.application.analysis_orchestrator import (
     AnalysisWorkflowResult,
+    PersistedAnalysisWorkflowResult,
     PersistedUkgResult,
     UkgConstructionResult,
 )
@@ -33,6 +39,7 @@ from validation_service.bootstrap import (
     create_neo4j_application,
     create_neo4j_connection,
 )
+from validation_service.domain.analysis import AnalysisResult
 from validation_service.domain.artifacts import (
     AnalysisScope,
     ArtifactKind,
@@ -245,12 +252,7 @@ def _print_construction_result(construction_result: UkgConstructionResult) -> No
     print(f"mappings_total={len(ukg.integration_mappings)}")
 
 
-def _print_result(result: AnalysisWorkflowResult) -> None:
-    """Print the complete in-memory construction and analytical workflow outputs."""
-    construction_result = result.construction_result
-    analysis_result = result.analysis_result
-    _print_construction_result(construction_result)
-
+def _print_analysis_sections(analysis_result: AnalysisResult) -> None:
     print("\n=== Analysis run ===")
     print(
         "AnalysisRun: "
@@ -358,10 +360,74 @@ def _print_result(result: AnalysisWorkflowResult) -> None:
     print(f"limitations={analysis_result.limitations}")
     print(f"artifact_states={len(analysis_result.artifact_states)}")
 
+
+def _print_result(result: AnalysisWorkflowResult) -> None:
+    """Print the complete in-memory construction and analytical workflow outputs."""
+    _print_construction_result(result.construction_result)
+    _print_analysis_sections(result.analysis_result)
     print(
         "\nUKG construction and limited in-memory structural analysis completed; "
         "real Cypher execution and Neo4j persistence were not performed, and "
         "scientific requirements validation was not established."
+    )
+
+
+def _analysis_visualization_query(version_id: str) -> str:
+    from validation_service.application.query_semantics import (
+        ACTIVITY_MODEL_ELEMENT_TYPES,
+        OUTCOME_MODEL_ELEMENT_TYPES,
+    )
+    from validation_service.infrastructure.neo4j.query_adapter import (
+        SCENARIO_TEST_VISUALIZATION_CYPHER,
+    )
+
+    parameters = "\n".join(
+        [
+            f":param version_id => '{version_id}';",
+            f":param basis => '{STRUCTURAL_QUERY_BASIS}';",
+            ":param activity_types => "
+            + json.dumps(sorted(ACTIVITY_MODEL_ELEMENT_TYPES))
+            + ";",
+            ":param outcome_types => "
+            + json.dumps(sorted(OUTCOME_MODEL_ELEMENT_TYPES))
+            + ";",
+        ]
+    )
+    return parameters + "\n\n" + SCENARIO_TEST_VISUALIZATION_CYPHER.strip()
+
+
+def _print_persisted_analysis_result(
+    result: PersistedAnalysisWorkflowResult,
+) -> None:
+    _print_construction_result(result.construction_result)
+    print("\n=== UKG persistence ===")
+    version = result.persistence_result.ukg_version
+    print(f"version_id={version.version_id}")
+    print(f"state_key={version.state_key}")
+    print(f"outcome={result.persistence_result.outcome.value}")
+    print(f"integrity_diagnostics={result.persistence_result.diagnostics}")
+
+    print("\n=== Analytical query execution ===")
+    print("execution_backend=neo4j_cypher")
+    print("analytical_matching=persisted_neo4j_ukg")
+    print(f"query_name={SCENARIO_TEST_CORRESPONDENCE_QUERY_NAME}")
+    print(f"query_version={SCENARIO_TEST_CORRESPONDENCE_QUERY_VERSION}")
+    print(f"query_basis={STRUCTURAL_QUERY_BASIS}")
+    print(f"ukg_version_id={version.version_id}")
+    print("used_in_memory_ukg_for_matching=False")
+    print(f"query_findings={len(result.analysis_result.query_findings)}")
+
+    _print_analysis_sections(result.analysis_result)
+
+    print("\n=== Neo4j Browser analytical visualization ===")
+    print("Paste the following parameter commands and read-only query:")
+    print(_analysis_visualization_query(version.version_id))
+
+    print(
+        "\nAnalytical Cypher query executed against the persisted Neo4j UKG; "
+        "structural matching did not use the in-memory UKG, Candidate Discovery "
+        "remains an empty placeholder, evidence is provisional, validation was "
+        "not assessed, and no VALIDATES relationship was created."
     )
 
 
@@ -550,9 +616,41 @@ def _run_neo4j_demo() -> None:
         _print_neo4j_persistence_result(persisted, stored_ukg)
 
 
+def _run_neo4j_analysis_demo() -> None:
+    request = _build_sample_request()
+    with create_neo4j_connection() as connection:
+        application = create_neo4j_application(
+            connection=connection,
+            fixture_mappings=LOAN_APPROVAL_FIXTURE_MAPPINGS,
+        )
+        result = application.analyze_persisted_ukg(request)
+        _print_persisted_analysis_result(result)
+
+
+def _parse_demo_mode(args: list[str]) -> str:
+    if not args:
+        return "in_memory"
+    if args == ["--neo4j"]:
+        return "neo4j_persistence"
+    if args == ["--neo4j", "--analyze"]:
+        return "neo4j_analysis"
+    raise SystemExit("usage: demo_source_kg.py [--neo4j [--analyze]]")
+
+
 def main() -> None:
-    """Run the in-memory demo, or the Neo4j persistence demo with --neo4j."""
-    if "--neo4j" in sys.argv[1:]:
+    """Run in-memory, persistence-only, or persisted-analysis demo modes."""
+    args = sys.argv[1:]
+    if args:
+        try:
+            first_is_script = Path(args[0]).resolve() == Path(__file__).resolve()
+        except OSError:
+            first_is_script = False
+        if first_is_script:
+            args = args[1:]
+    mode = _parse_demo_mode(args)
+    if mode == "neo4j_analysis":
+        _run_neo4j_analysis_demo()
+    elif mode == "neo4j_persistence":
         _run_neo4j_demo()
     else:
         _run_in_memory_demo()

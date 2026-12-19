@@ -1,9 +1,9 @@
 # Project State Handoff
 
 - **Updated:** 2026-12-19
-- **Verified committed baseline:** `cbeb61bc715ea954386e614b6656f48e79c1eb0a` — `feat(persistence): add versioned Neo4j UKG persistence and retrieval`
-- **Current state:** Step 4A is implemented and **accepted for the V0 vertical slice**, subject to the documented ADR-0022 historical artifact diagnostic deferral. Automated Neo4j integration verification passed (8/8 tests), the persistence demo and in-memory demo passed, and researcher-confirmed manual Browser acceptance was recorded. Working-tree changes after this baseline are final acceptance verification documentation plus a focused integration-test strengthening; they are not committed. Inspect actual `git status` before relying on commit state.
-- **Purpose:** durable context for a future session after context reset. Sources of truth: this handoff, `AGENTS.md`, `CONTEXT.md`, `README.md`, `docs/vertical-slice-v0.md`, `docs/source-kg-extraction-v0.md`, `docs/neo4j-ukg-persistence-v0.md`, and `docs/adr/`.
+- **Verified starting baseline for Step 4B:** `5a6e97a8f0d51fe3ee1c7e4b5ffdfb48d9e2432a` — `docs(persistence): record Step 4A database verification and acceptance`
+- **Current state:** Step 4B is implemented and automatically verified in the working tree; researcher manual acceptance is pending. Step 4A remains accepted for V0 subject to the documented ADR-0022 deferral. Step 4C (Analysis Run/Result persistence), production CLI/REST, and Steps 5–7 remain unimplemented. Working-tree Step 4B changes are uncommitted; inspect actual `git status` before relying on commit state.
+- **Purpose:** durable context for a future session after context reset. Sources of truth: this handoff, `AGENTS.md`, `CONTEXT.md`, `README.md`, `docs/vertical-slice-v0.md`, `docs/source-kg-extraction-v0.md`, `docs/neo4j-ukg-persistence-v0.md`, `docs/neo4j-analytical-query-v0.md`, and `docs/adr/`.
 
 ## Current architecture in one paragraph
 
@@ -14,10 +14,9 @@ BPMN + Scenarios + Test Case definitions
   -> Source KG construction (Model KG + Scenario KG + Test KG)
   -> integration -> constructed, versioned UKG
   -> Neo4j persistence/retrieval (Step 4A implemented and accepted)
-  -> read-only Cypher analysis of the existing UKG (Step 4B pending)
-  -> query findings -> graph-derived behavioral evidence
-  -> evidence sufficiency / validation assessment
-  -> separate Analysis Result persistence (Step 4C pending)
+  -> read-only analytical Cypher over the persisted UKG (Step 4B implemented, auto-verified)
+  -> query findings -> provisional evidence candidates -> not-assessed result
+  -> separate Analysis Run/Result persistence (Step 4C pending)
 ```
 
 External test execution and runtime observations are out of current scope (ADR-0023).
@@ -25,40 +24,21 @@ External test execution and runtime observations are out of current scope (ADR-0
 ## Implemented state
 
 - **Steps 1–2 complete:** domain records, request/Input Verification, hashing/state key, deterministic source graph extraction.
-- **Step 3A/3B/3C complete:** fixture UKG construction, shared `AnalysisOrchestrator`/ports, read-only in-memory structural query/stages/evidence/not-assessed assessment, `AnalysisResult`.
-- **Step 4A implemented and accepted for V0:**
-  - `application/ports/persistence.py`: `UkgRepositoryPort.save/get`, `UkgPersistenceOutcome`, `UkgPersistenceResult`, `UkgPersistenceError`.
-  - `infrastructure/neo4j/ukg_serialization.py`: deterministic `version_local_key`/`relationship_key`, canonical complete-domain digest, provenance/diagnostic JSON helpers.
-  - `infrastructure/neo4j/ukg_repository.py`: `Neo4jUkgRepository.save/get`, version-local physical graph writes/retrieval, complete-domain digest verification, idempotent `REUSED`, conflict errors, rollback/concurrency handling.
-  - `infrastructure/neo4j/schema.py`: idempotent Community-compatible constraints/indexes.
-  - `infrastructure/neo4j/connection.py`: existing driver lifecycle; repository uses sessions/transactions, never closes supplied connection.
-  - `bootstrap.py`: shared internal `_build_application`; `create_neo4j_application()` and explicit `initialize_neo4j_schema()`; in-memory factory remains Neo4j-driver-free.
-  - `application/analysis_orchestrator.py`: `PersistedUkgResult`, `construct_and_persist_ukg(request)`, `get_ukg(version_id)`; existing `construct_ukg`/`analyze` preserved.
-  - `scripts/demo_source_kg.py`: `--neo4j` persistence mode, explicit round-trip verification, Browser URL/queries; normal mode unchanged.
-  - `tests/integration/test_ukg_repository.py`: 7 repository integration tests; acceptance verification strengthened rollback assertion to prove no partial UKG nodes remain and routed rollback cleanup through the guarded `_cleanup`.
-  - `docs/neo4j-ukg-persistence-v0.md`: physical schema, repository, digest, Browser queries, test isolation, automated verification, researcher-confirmed acceptance, warning investigation, limitations.
-
-## Verification and acceptance
-
-- **Automated database verification (OpenCode):**
-  - Docker `29.7.2`; Neo4j container `kbvs-prototype-neo4j-1` (`neo4j:2026.05-community`) healthy; HTTP `7474` / Bolt `7687`.
-  - Existing ignored `.env` loaded into the PowerShell test process with the documented safe loader (no secret output, no dotenv dependency, `.env` unchanged).
-  - Integration suite: **8 passed**, 151 deselected, exit code 0 (`pytest -m integration -v -rs`).
-  - Unit tests: **151 passed**, 8 deselected, exit code 0.
-  - Ruff: `All checks passed!`.
-  - In-memory demo and persistence-enabled demo both exit code 0. Persistence demo returned `outcome=reused`, `integrity_diagnostics=()`, `retrieved_graph_equals_constructed=True`; counts matched 4 model elements / 3 flows / 1 scenario / 4 scenario steps / 1 test case / 2 test steps / 1 assertion / 3 artifact states / 4 mappings.
-  - Demonstration UKG preserved: `ukg-e86f29f8a93ec55b144ee09aae0d085e94fd9b637695723609c7e66228fd9731`; database-wide and version-scoped counts remained **18 nodes / 27 relationships**; 0 cross-version relationships; 1 `UkgVersion`.
-- **Researcher-confirmed manual acceptance (PyCharm + Neo4j Browser):**
-  - Researcher confirmed Docker/Neo4j running, Browser reachable at `http://localhost:7474/browser/`, Bolt available, authentication successful, and PyCharm loading `.env`.
-  - First `--neo4j` execution: `outcome=created`, round-trip equality `True`, persisted graph visually inspected.
-  - Second identical execution: `outcome=reused`, `integrity_diagnostics=()`, `retrieved_graph_equals_constructed=True`, matching retrieved counts, exit code 0.
-  - Browser visual inspection confirmed 18 nodes / 27 relationships, including 3 `Artifact`, 4 `ModelElement`, 1 `ProcessModel`, 1 `Scenario`, 4 `ScenarioStep`, 1 `TestCase`, 2 `TestStep`, 1 `Assertion`, 2 `EXPRESSES`, 1 `EXERCISES`, 1 `CHECKS`, 3 `FLOWS_TO`; counts unchanged after repeated execution and Browser panel refresh.
-  - These are researcher-confirmed observations, not automated tests executed by the researcher.
-- **Neo4j notification investigation:** The earlier warnings for `construction_version`, `schema_version`, and `domain_digest` are harmless `Neo.ClientNotification.Statement.UnknownPropertyKeyWarning` notifications caused by `_read_ukg_tx` referencing those property keys on first save in an initially empty database before the first `UkgVersion` node introduces them. Confirmed read-only with an `EXPLAIN` probe using a nonexistent property key; no graph deletion/recreation and no notification suppression. Not a persistence defect.
-- **Historical artifact integrity diagnostic deferred:** ADR-0022 requires a same external artifact ID+revision/different content diagnostic. Current accepted contracts do not define artifact identity namespace/global uniqueness/scope metadata (`ArtifactIdentity` has kind/id/revision only; no scope/source-system; `AnalysisScope` not in `UkgGraph`; ADR-0003 defers schema; ADR-0009 does not declare global uniqueness). Do not implement repository-wide ID comparison or invent scope policy until researcher decides. `UkgPersistenceResult.diagnostics` is reserved/empty; absence of persistence diagnostics does not establish historical artifact consistency.
-- **Step 4B pending:** real read-only Neo4j/Cypher analytical adapter and parity with in-memory query. Do not start without explicit researcher approval.
-- **Step 4C pending:** Analysis Run/Result persistence, run history, failure handling, retrieval by run ID.
+- **Step 3A/3B/3C complete:** fixture UKG construction, shared `AnalysisOrchestrator`/ports, read-only in-memory query/stages/evidence/not-assessed assessment, `AnalysisResult`.
+- **Step 4A implemented and accepted for V0 (ADR-0022 deferral):** `UkgRepositoryPort`/`Neo4jUkgRepository`, schema, serialization, persistence/retrieval, digest verification, `PersistedUkgResult`, persisted demo; 8 integration tests, researcher-confirmed Browser acceptance, demonstration UKG preserved at 18 nodes/27 relationships.
+- **Step 4B implemented at code/unit/integration level:**
+  - `application/query_semantics.py`: shared V0 activity/outcome type sets, deterministic finding ID/order, provenance helpers; `InMemoryQueryAdapter` uses them with unchanged behavior/IDs.
+  - `infrastructure/neo4j/query_adapter.py`: `Neo4jQueryAdapter` implementing `ReadOnlyAnalyticalQueryPort`; read-only `execute_read` transaction; parameterized production Cypher; existence, malformed-mapping-property, and model-type guards; strict record-to-`QueryFinding` transformation; `AnalyticalQueryError` wrapping for driver/query/inconsistent-record failures.
+  - `application/analysis_orchestrator.py`: `AnalysisExecutionMode` (`IN_MEMORY`/`PERSISTED_UKG`), `PersistedAnalysisWorkflowResult`, `analyze_persisted_ukg()`, shared `_run_analysis_stages()`, explicit rejection of unsupported workflow/backend combinations before side effects.
+  - `bootstrap.py`: injectable application-owned query port; in-memory factory unchanged; Neo4j factory lazily wires `Neo4jQueryAdapter` + `Neo4jUkgRepository` in `PERSISTED_UKG` mode.
+  - `scripts/demo_source_kg.py`: default in-memory and `--neo4j` persistence-only modes preserved; `--neo4j --analyze` runs construct → persist/reuse → real analytical query → stages, reports Neo4j backend explicitly, and prints complete 8-node/8-relationship Browser visualization query; unsupported args rejected.
+  - Tests: `tests/unit/test_neo4j_query_adapter.py` (fake connection/record transformation/error tests), `tests/unit/test_analysis_orchestrator.py` (persisted workflow + mode safeguards), `tests/unit/test_demo_source_kg.py` (new mode/compatibility), `tests/integration/test_neo4j_analytical_query.py` (11 real Neo4j tests including full semantic parity, optional-match edge cases, multi-match granularity, version isolation, missing/malformed/incompatible errors, no-mutation counts, Browser visualization 8/8, end-to-end `analyze_persisted_ukg` created/reused).
+  - `docs/neo4j-analytical-query-v0.md`: query semantics, full Cypher queries, Browser visualization, workflow modes, integrity guarantees/limitations, demo commands, verification.
+- **Automated verification:** unit/architecture **177 passed**, real Neo4j integration **19 passed**, Ruff passed; all three demo modes exit 0; demonstration UKG remains identity `ukg-e86f29f8a93ec55b144ee09aae0d085e94fd9b637695723609c7e66228fd9731`, 18 nodes / 27 relationships, 0 cross-version relationships.
+- **Researcher manual acceptance for Step 4B:** pending. Do not mark Step 4B researcher-accepted until reported.
+- **Step 4C pending:** Analysis Run/Result persistence, run history, failure handling, retrieval by run ID. Backend provenance in durable analysis records is an open consideration for Step 4C; domain records were not changed in Step 4B.
 - **Steps 5–7 pending:** production bootstrap/CLI, REST, end-to-end verification.
+- **ADR-0022 historical artifact integrity diagnostic deferred:** same external artifact ID+revision/different content diagnostic remains blocked on artifact identity namespace/scope policy (`ArtifactIdentity` has kind/id/revision only; no scope/source-system; `AnalysisScope` not in `UkgGraph`). Do not implement repository-wide ID comparison or invent scope policy; absence of persistence diagnostics is not evidence of historical consistency. `UkgPersistenceResult.diagnostics` remains reserved/empty.
 
 ## Key constraints / do not reintroduce
 
@@ -66,19 +46,25 @@ External test execution and runtime observations are out of current scope (ADR-0
 - Do not treat graph paths, query findings, provisional evidence, integration mappings, or structural correspondence as validation evidence by themselves; no `VALIDATES` edge.
 - Preserve UKG/Analysis Result separation, read-only query rule, version-local physical identity, immutable historical UKG versions, atomic writes.
 - Neo4j must store actual connected property graph, not a serialized snapshot. Domain integrity digest is infrastructure metadata, not a replacement state key/version ID.
+- Analytical query matching is performed in Neo4j by Cypher for the persisted version; never reconstruct the UKG in Python and delegate matching to `InMemoryQueryAdapter`. The analytical adapter is not a comprehensive corruption auditor; separate its guards from repository digest integrity.
 - Preserve architecture boundaries: domain only stdlib/domain; application only domain + application ports; infrastructure owns driver/Cypher; analysis may use application ports, not ingestion/outer layers; bootstrap lazy Neo4j imports; in-memory path no Neo4j driver.
+- Preserve `ReadOnlyAnalyticalQueryPort.execute(query, *, ukg)` signature and existing `InMemoryQueryAdapter` behavior/finding IDs.
+- Workflow modes are explicit: in-memory `analyze()`, Neo4j persistence-only `construct_and_persist_ukg()`, Neo4j analytical `analyze_persisted_ukg()`; reject unsupported combinations in application layer without concrete infrastructure type checks.
 - Do not commit or push unless explicitly instructed.
 - Do not expose `.env` credentials or modify credentials/volumes for verification.
 
 ## Important documents
 
-- `docs/neo4j-ukg-persistence-v0.md` — Step 4A physical schema, repository, digest, Browser queries, test isolation, automated verification, researcher-confirmed acceptance, warning investigation, deferred diagnostic.
+- `docs/neo4j-analytical-query-v0.md` — Step 4B queries, safeguards, Browser visualization, verification, limitations.
+- `docs/neo4j-ukg-persistence-v0.md` — Step 4A schema/repository/digest/acceptance.
 - `docs/vertical-slice-v0.md`, `docs/prototype-architecture-baseline.md`, `docs/source-kg-extraction-v0.md`.
 - `docs/adr/0017-real-neo4j-and-persistence-ports.md`, ADR-0021/0022/0023.
 - `AGENTS.md`, `CONTEXT.md`, `README.md`.
 
 ## Next action
 
-1. Review the final Step 4A acceptance changes; leave uncommitted unless explicitly asked to commit.
-2. Wait for explicit researcher approval before starting Step 4B. When working with Neo4j from PowerShell/PyCharm, load the ignored `.env` into the executing process (see `docs/neo4j-ukg-persistence-v0.md`; `run.bat` does not export into a parent process).
-3. Resolve the ADR-0022 artifact identity namespace decision before implementing the focused historical diagnostic; preserve the deferral and do not treat empty `diagnostics` as evidence of consistency.
+1. Researcher performs manual verification of `scripts/demo_source_kg.py --neo4j --analyze` and Browser visualization; record manual acceptance separately from automated test results.
+2. Review uncommitted Step 4B changes; leave uncommitted unless explicitly asked to commit.
+3. Do not begin Step 4C or further scope until explicitly instructed.
+4. When working with Neo4j from PowerShell/PyCharm, load the ignored `.env` into the executing process (see `docs/neo4j-ukg-persistence-v0.md`; `run.bat` does not export into a parent process).
+5. Resolve the ADR-0022 artifact identity namespace decision before implementing the focused historical diagnostic; preserve the deferral. Consider backend provenance for Step 4C without changing domain records implicitly.

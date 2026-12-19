@@ -24,8 +24,10 @@ from validation_service.analysis.validation_assessment import ValidationAssessme
 from validation_service.application.analysis_orchestrator import (
     ANALYSIS_METHOD_VERSION,
     V0_ANALYSIS_LIMITATION,
+    AnalysisExecutionMode,
     AnalysisOrchestrator,
     AnalysisWorkflowResult,
+    PersistedAnalysisWorkflowResult,
     PersistedUkgResult,
     UkgConstructionResult,
 )
@@ -518,6 +520,7 @@ def _full_orchestrator(
     structural_traceability=None,
     validation_assessment=None,
     ukg_repository=None,
+    execution_mode: AnalysisExecutionMode = AnalysisExecutionMode.IN_MEMORY,
 ):
     events = [] if events is None else events
     query_port = _RecordingQueryPort(InMemoryQueryAdapter(), events)
@@ -541,6 +544,7 @@ def _full_orchestrator(
         run_id_generator=_FixedRunIdGenerator(run_ids, events),
         analysis_method_version=analysis_method_version,
         ukg_repository=ukg_repository,
+        execution_mode=execution_mode,
     )
 
 
@@ -745,14 +749,18 @@ class _FakeUkgRepository:
         outcome: UkgPersistenceOutcome = UkgPersistenceOutcome.CREATED,
         error: Exception | None = None,
         stored: dict | None = None,
+        events: list[str] | None = None,
     ):
         self.outcome = outcome
         self.error = error
         self.stored = {} if stored is None else dict(stored)
         self.saved: list[object] = []
         self.get_calls: list[str] = []
+        self.events = events
 
     def save(self, ukg) -> UkgPersistenceResult:
+        if self.events is not None:
+            self.events.append("save")
         self.saved.append(ukg)
         if self.error is not None:
             raise self.error
@@ -839,3 +847,184 @@ def test_construct_and_persist_ukg_propagates_persistence_failure() -> None:
 
     with pytest.raises(UkgPersistenceError, match="synthetic persistence failure"):
         orchestrator.construct_and_persist_ukg(_request())
+
+
+def test_analyze_persisted_ukg_runs_persistence_before_query_and_stages() -> None:
+    events: list[str] = []
+    repository = _FakeUkgRepository(events=events)
+    orchestrator = _full_orchestrator(
+        events=events,
+        run_ids=("run-persisted-1",),
+        ukg_repository=repository,
+        execution_mode=AnalysisExecutionMode.PERSISTED_UKG,
+    )
+
+    result = orchestrator.analyze_persisted_ukg(_request())
+
+    assert isinstance(result, PersistedAnalysisWorkflowResult)
+    assert isinstance(result.persisted_ukg_result, PersistedUkgResult)
+    assert result.construction_result is result.persisted_ukg_result.construction_result
+    assert result.persistence_result is result.persisted_ukg_result.persistence_result
+    assert result.ukg is result.construction_result.ukg
+    assert result.ukg_version is result.construction_result.ukg_version
+    assert events == [
+        "source_build",
+        "fixture_fingerprint",
+        "integrate",
+        "save",
+        "run_id",
+        "candidate_discovery",
+        "structural_traceability",
+        "query",
+        "validation_assessment",
+    ]
+    assert len(repository.saved) == 1
+    analysis = result.analysis_result
+    assert analysis.run_id == "run-persisted-1"
+    assert analysis.ukg_version_id == result.ukg_version.version_id
+    assert analysis.candidates == ()
+    assert len(analysis.query_findings) == 1
+    assert len(analysis.structural_findings) == 1
+    assert len(analysis.evidence_candidates) == 1
+    assert len(analysis.assessments) == 1
+    assert analysis.assessments[0].outcome is AssessmentOutcome.NOT_ASSESSED
+    assert analysis.limitations == (V0_ANALYSIS_LIMITATION,)
+
+
+def test_analyze_persisted_ukg_preserves_reused_outcome() -> None:
+    events: list[str] = []
+    repository = _FakeUkgRepository(
+        outcome=UkgPersistenceOutcome.REUSED,
+        events=events,
+    )
+    orchestrator = _full_orchestrator(
+        events=events,
+        run_ids=("run-persisted-reused",),
+        ukg_repository=repository,
+        execution_mode=AnalysisExecutionMode.PERSISTED_UKG,
+    )
+
+    result = orchestrator.analyze_persisted_ukg(_request())
+
+    assert result.persistence_result.outcome is UkgPersistenceOutcome.REUSED
+    assert result.analysis_result.run_id == "run-persisted-reused"
+
+
+def test_analyze_persisted_ukg_propagates_persistence_failure_before_query() -> None:
+    events: list[str] = []
+    repository = _FakeUkgRepository(
+        error=UkgPersistenceError("synthetic persistence failure"),
+        events=events,
+    )
+    orchestrator = _full_orchestrator(
+        events=events,
+        run_ids=("run-persisted-failure",),
+        ukg_repository=repository,
+        execution_mode=AnalysisExecutionMode.PERSISTED_UKG,
+    )
+
+    with pytest.raises(UkgPersistenceError, match="synthetic persistence failure"):
+        orchestrator.analyze_persisted_ukg(_request())
+
+    assert events == [
+        "source_build",
+        "fixture_fingerprint",
+        "integrate",
+        "save",
+    ]
+
+
+def test_analyze_persisted_ukg_propagates_query_failure_after_persistence() -> None:
+    events: list[str] = []
+    repository = _FakeUkgRepository(events=events)
+    structural = _RecordingStructuralTraceability(
+        StructuralTraceabilityStage(query_port=_FailingQueryPort()),
+        events,
+    )
+    orchestrator = _full_orchestrator(
+        events=events,
+        run_ids=("run-persisted-query-failure",),
+        structural_traceability=structural,
+        ukg_repository=repository,
+        execution_mode=AnalysisExecutionMode.PERSISTED_UKG,
+    )
+
+    with pytest.raises(AnalyticalQueryError, match="synthetic query failure"):
+        orchestrator.analyze_persisted_ukg(_request())
+
+    assert len(repository.saved) == 1
+    assert events == [
+        "source_build",
+        "fixture_fingerprint",
+        "integrate",
+        "save",
+        "run_id",
+        "candidate_discovery",
+        "structural_traceability",
+    ]
+
+
+def test_repeated_persisted_analysis_has_distinct_run_ids_and_same_ukg_identity() -> None:
+    events: list[str] = []
+    repository = _FakeUkgRepository(events=events)
+    orchestrator = _full_orchestrator(
+        events=events,
+        run_ids=("run-persisted-1", "run-persisted-2"),
+        ukg_repository=repository,
+        execution_mode=AnalysisExecutionMode.PERSISTED_UKG,
+    )
+
+    first = orchestrator.analyze_persisted_ukg(_request())
+    second = orchestrator.analyze_persisted_ukg(_request())
+
+    assert first.analysis_result.run_id == "run-persisted-1"
+    assert second.analysis_result.run_id == "run-persisted-2"
+    assert first.analysis_result.run_id != second.analysis_result.run_id
+    assert first.analysis_result.ukg_version_id == second.analysis_result.ukg_version_id
+    assert first.analysis_result.ukg_state_key == EXPECTED_STATE_KEY
+    assert len(repository.saved) == 2
+
+
+def test_neo4j_mode_rejects_in_memory_analyze_before_side_effects() -> None:
+    events: list[str] = []
+    repository = _FakeUkgRepository(events=events)
+    orchestrator = _full_orchestrator(
+        events=events,
+        ukg_repository=repository,
+        execution_mode=AnalysisExecutionMode.PERSISTED_UKG,
+    )
+
+    with pytest.raises(RuntimeError, match="in-memory application workflow"):
+        orchestrator.analyze(_request())
+
+    assert events == []
+    assert repository.saved == []
+
+
+def test_in_memory_mode_rejects_persisted_analysis_before_side_effects() -> None:
+    events: list[str] = []
+    repository = _FakeUkgRepository(events=events)
+    orchestrator = _full_orchestrator(
+        events=events,
+        ukg_repository=repository,
+        execution_mode=AnalysisExecutionMode.IN_MEMORY,
+    )
+
+    with pytest.raises(RuntimeError, match="persisted-UKG application workflow"):
+        orchestrator.analyze_persisted_ukg(_request())
+
+    assert events == []
+    assert repository.saved == []
+
+
+def test_persisted_analysis_requires_repository_before_construction() -> None:
+    events: list[str] = []
+    orchestrator = _full_orchestrator(
+        events=events,
+        execution_mode=AnalysisExecutionMode.PERSISTED_UKG,
+    )
+
+    with pytest.raises(RuntimeError, match="UKG repository"):
+        orchestrator.analyze_persisted_ukg(_request())
+
+    assert events == []

@@ -101,6 +101,35 @@ def test_demo_supports_explicit_neo4j_persistence_mode() -> None:
     assert "_run_in_memory_demo" in source
 
 
+def test_demo_supports_explicit_neo4j_analysis_mode() -> None:
+    source = DEMO_SCRIPT.read_text(encoding="utf-8")
+    assert "--neo4j" in source
+    assert "--analyze" in source
+    assert "application.analyze_persisted_ukg(request)" in source
+    assert "execution_backend=neo4j_cypher" in source
+    assert "analytical_matching=persisted_neo4j_ukg" in source
+    assert "used_in_memory_ukg_for_matching=False" in source
+    assert "SCENARIO_TEST_VISUALIZATION_CYPHER" in source
+    assert "outcome=not_assessed" not in source
+    assert "_run_neo4j_analysis_demo" in source
+
+
+def test_demo_rejects_unsupported_argument_combinations() -> None:
+    environment = os.environ.copy()
+    environment["PYTHONDONTWRITEBYTECODE"] = "1"
+    completed = subprocess.run(
+        [sys.executable, str(DEMO_SCRIPT), "--analyze"],
+        cwd=REPO_ROOT,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert completed.returncode != 0
+    assert "usage: demo_source_kg.py [--neo4j [--analyze]]" in completed.stderr
+
+
 def test_in_memory_demo_path_does_not_load_neo4j_driver() -> None:
     environment = os.environ.copy()
     environment["PYTHONDONTWRITEBYTECODE"] = "1"

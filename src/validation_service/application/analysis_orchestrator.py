@@ -1,8 +1,9 @@
-"""Shared application orchestration for the current in-memory UKG workflow."""
+"""Shared application orchestration for in-memory and persisted-UKG workflows."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 
 from validation_service.application.ports.analysis import (
     AnalysisRunIdGeneratorPort,
@@ -37,10 +38,17 @@ from validation_service.domain.graph import UkgGraph, UkgVersion
 
 ANALYSIS_METHOD_VERSION = "analysis-method-v1"
 V0_ANALYSIS_LIMITATION = (
-    "V0 performs limited in-memory structural analysis only; candidate discovery "
+    "V0 performs limited structural analysis only; candidate discovery "
     "is an empty placeholder, evidence sufficiency is not assessed, and "
     "requirements validation is not established."
 )
+
+
+class AnalysisExecutionMode(StrEnum):
+    """Supported composition-level analytical workflow modes."""
+
+    IN_MEMORY = "in_memory"
+    PERSISTED_UKG = "persisted_ukg"
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +105,30 @@ class PersistedUkgResult:
         return self.construction_result.ukg_version
 
 
+@dataclass(frozen=True, slots=True)
+class PersistedAnalysisWorkflowResult:
+    """Application result of persisting a UKG and returning in-memory analysis."""
+
+    persisted_ukg_result: PersistedUkgResult
+    analysis_result: AnalysisResult
+
+    @property
+    def construction_result(self) -> UkgConstructionResult:
+        return self.persisted_ukg_result.construction_result
+
+    @property
+    def persistence_result(self) -> UkgPersistenceResult:
+        return self.persisted_ukg_result.persistence_result
+
+    @property
+    def ukg(self) -> UkgGraph:
+        return self.persisted_ukg_result.ukg
+
+    @property
+    def ukg_version(self) -> UkgVersion:
+        return self.persisted_ukg_result.ukg_version
+
+
 def _combined_diagnostics(
     construction_result: UkgConstructionResult,
 ) -> tuple[Diagnostic, ...]:
@@ -132,11 +164,14 @@ class AnalysisOrchestrator:
         run_id_generator: AnalysisRunIdGeneratorPort | None = None,
         analysis_method_version: str = ANALYSIS_METHOD_VERSION,
         ukg_repository: UkgRepositoryPort | None = None,
+        execution_mode: AnalysisExecutionMode = AnalysisExecutionMode.IN_MEMORY,
     ) -> None:
         if not isinstance(analysis_method_version, str) or (
             not analysis_method_version.strip()
         ):
             raise ValueError("analysis_method_version must be a non-empty string")
+        if not isinstance(execution_mode, AnalysisExecutionMode):
+            raise ValueError("execution_mode must be an AnalysisExecutionMode")
         self._source_kg_builder = source_kg_builder
         self._knowledge_graph_integrator = knowledge_graph_integrator
         self._candidate_discovery = candidate_discovery
@@ -145,6 +180,7 @@ class AnalysisOrchestrator:
         self._run_id_generator = run_id_generator
         self._analysis_method_version = analysis_method_version
         self._ukg_repository = ukg_repository
+        self._execution_mode = execution_mode
 
     def construct_ukg(self, request: AnalysisRequest) -> UkgConstructionResult:
         """Construct an integrated UKG from one verified Analysis Request."""
@@ -182,8 +218,7 @@ class AnalysisOrchestrator:
             integration_result=integration_result,
         )
 
-    def analyze(self, request: AnalysisRequest) -> AnalysisWorkflowResult:
-        """Construct a UKG, run the V0 stages, and build an AnalysisResult."""
+    def _require_analytical_dependencies(self) -> None:
         if (
             self._candidate_discovery is None
             or self._structural_traceability is None
@@ -192,24 +227,40 @@ class AnalysisOrchestrator:
         ):
             raise RuntimeError("analytical dependencies are not configured")
 
-        construction_result = self.construct_ukg(request)
-        run_id = self._run_id_generator.next_run_id()
+    def _run_analysis_stages(
+        self,
+        *,
+        request: AnalysisRequest,
+        construction_result: UkgConstructionResult,
+    ) -> AnalysisResult:
+        candidate_discovery = self._candidate_discovery
+        structural_traceability = self._structural_traceability
+        validation_assessment = self._validation_assessment
+        run_id_generator = self._run_id_generator
+        if (
+            candidate_discovery is None
+            or structural_traceability is None
+            or validation_assessment is None
+            or run_id_generator is None
+        ):
+            raise RuntimeError("analytical dependencies are not configured")
+        run_id = run_id_generator.next_run_id()
 
-        candidates = self._candidate_discovery.discover(
+        candidates = candidate_discovery.discover(
             ukg=construction_result.ukg,
         )
 
-        structural_result = self._structural_traceability.analyze(
+        structural_result = structural_traceability.analyze(
             ukg=construction_result.ukg,
         )
 
-        assessments = self._validation_assessment.assess(
+        assessments = validation_assessment.assess(
             scenarios=construction_result.ukg.scenario_graph.scenarios,
             candidates=candidates,
             evidence_candidates=structural_result.evidence_candidates,
         )
 
-        analysis_result = AnalysisResult(
+        return AnalysisResult(
             run_id=run_id,
             scope_id=request.scope.scope_id,
             outcome=AnalysisOutcome.COMPLETED,
@@ -226,8 +277,41 @@ class AnalysisOrchestrator:
             artifact_states=construction_result.source_kg_result.artifact_states,
         )
 
+    def analyze(self, request: AnalysisRequest) -> AnalysisWorkflowResult:
+        """Construct a UKG, run the V0 stages, and build an AnalysisResult."""
+        if self._execution_mode is not AnalysisExecutionMode.IN_MEMORY:
+            raise RuntimeError(
+                "analyze() is only supported for the in-memory application workflow; "
+                "use analyze_persisted_ukg() for a persisted UKG"
+            )
+        self._require_analytical_dependencies()
+        construction_result = self.construct_ukg(request)
+        analysis_result = self._run_analysis_stages(
+            request=request,
+            construction_result=construction_result,
+        )
         return AnalysisWorkflowResult(
             construction_result=construction_result,
+            analysis_result=analysis_result,
+        )
+
+    def analyze_persisted_ukg(
+        self,
+        request: AnalysisRequest,
+    ) -> PersistedAnalysisWorkflowResult:
+        """Construct/persist a UKG, then analyze the persisted version stages."""
+        if self._execution_mode is not AnalysisExecutionMode.PERSISTED_UKG:
+            raise RuntimeError(
+                "analyze_persisted_ukg() requires the persisted-UKG application workflow"
+            )
+        self._require_analytical_dependencies()
+        persisted = self.construct_and_persist_ukg(request)
+        analysis_result = self._run_analysis_stages(
+            request=request,
+            construction_result=persisted.construction_result,
+        )
+        return PersistedAnalysisWorkflowResult(
+            persisted_ukg_result=persisted,
             analysis_result=analysis_result,
         )
 
@@ -254,8 +338,10 @@ class AnalysisOrchestrator:
 
 __all__ = [
     "ANALYSIS_METHOD_VERSION",
+    "AnalysisExecutionMode",
     "AnalysisOrchestrator",
     "AnalysisWorkflowResult",
+    "PersistedAnalysisWorkflowResult",
     "PersistedUkgResult",
     "UkgConstructionResult",
     "V0_ANALYSIS_LIMITATION",

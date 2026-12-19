@@ -14,8 +14,12 @@ from validation_service.analysis.structural_traceability import (
     StructuralTraceabilityStage,
 )
 from validation_service.analysis.validation_assessment import ValidationAssessmentStage
-from validation_service.application.analysis_orchestrator import AnalysisOrchestrator
+from validation_service.application.analysis_orchestrator import (
+    AnalysisExecutionMode,
+    AnalysisOrchestrator,
+)
 from validation_service.application.analysis_run_ids import UuidAnalysisRunIdGenerator
+from validation_service.application.ports.analysis import ReadOnlyAnalyticalQueryPort
 from validation_service.application.ports.persistence import UkgRepositoryPort
 from validation_service.infrastructure.parsers.bpmn_xml import ElementTreeBpmnParser
 from validation_service.infrastructure.parsers.gherkin import LineGherkinParser
@@ -31,6 +35,8 @@ def _build_application(
     *,
     fixture_mappings: tuple[FixtureMappingSpec, ...],
     ukg_repository: UkgRepositoryPort | None = None,
+    query_adapter: ReadOnlyAnalyticalQueryPort | None = None,
+    execution_mode: AnalysisExecutionMode = AnalysisExecutionMode.IN_MEMORY,
 ) -> AnalysisOrchestrator:
     source_kg_builder = SourceKnowledgeGraphBuilder(
         bpmn_parser=ElementTreeBpmnParser(),
@@ -40,17 +46,18 @@ def _build_application(
     knowledge_graph_integrator = KnowledgeGraphIntegrator(
         fixture_mappings=fixture_mappings,
     )
-    query_adapter = InMemoryQueryAdapter()
+    query_port = query_adapter if query_adapter is not None else InMemoryQueryAdapter()
     return AnalysisOrchestrator(
         source_kg_builder=source_kg_builder,
         knowledge_graph_integrator=knowledge_graph_integrator,
         candidate_discovery=CandidateDiscoveryStage(),
         structural_traceability=StructuralTraceabilityStage(
-            query_port=query_adapter,
+            query_port=query_port,
         ),
         validation_assessment=ValidationAssessmentStage(),
         run_id_generator=UuidAnalysisRunIdGenerator(),
         ukg_repository=ukg_repository,
+        execution_mode=execution_mode,
     )
 
 
@@ -67,7 +74,8 @@ def create_neo4j_application(
     connection: Neo4jConnection,
     fixture_mappings: tuple[FixtureMappingSpec, ...] = (),
 ) -> AnalysisOrchestrator:
-    """Wire the shared application with Neo4j-backed UKG persistence."""
+    """Wire the shared application with Neo4j persistence and analytical querying."""
+    from validation_service.infrastructure.neo4j.query_adapter import Neo4jQueryAdapter
     from validation_service.infrastructure.neo4j.schema import initialize_ukg_schema
     from validation_service.infrastructure.neo4j.ukg_repository import (
         Neo4jUkgRepository,
@@ -77,6 +85,8 @@ def create_neo4j_application(
     return _build_application(
         fixture_mappings=fixture_mappings,
         ukg_repository=Neo4jUkgRepository(connection),
+        query_adapter=Neo4jQueryAdapter(connection),
+        execution_mode=AnalysisExecutionMode.PERSISTED_UKG,
     )
 
 
